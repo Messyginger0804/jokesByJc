@@ -1,9 +1,11 @@
 import { playState, buttonIn } from "./motion.js";
 import { fetchJoke, normalizeJoke } from "./jokes.js";
-import { DAILY_POPUP_KEY, LAST_POPUP_DATE_KEY, LAST_JOKE_KEY, todayString } from "./storage-keys.js";
+import { DAILY_POPUP_KEY, LAST_POPUP_DATE_KEY, LAST_JOKE_KEY, RECENT_SETUPS_KEY, RECENT_SETUPS_LIMIT, todayString } from "./storage-keys.js";
 
 const MIN_THINKING_MS = 2000;
 const TYPE_SPEED_MS = 50;
+// How long the Copy button shows its result before it goes back to "Copy".
+const COPY_FEEDBACK_MS = 2000;
 
 let currentJoke = null;
 // Incremented on every new joke request; async work from an older request is ignored.
@@ -94,7 +96,7 @@ export async function loadCachedJoke() {
     // Already revealed: show the whole joke, so the punchline the user last saw is still there.
     setJokeText(joke.isOneLiner ? joke.setup : `${joke.setup} ${joke.punchline}`);
     playState("restore", { pose: "coolguy" });
-    showAnotherJokeButton({ focus: false });
+    showAnotherJokeButton({ focus: false, copy: true });
   }
 }
 
@@ -189,15 +191,7 @@ export function typeWriterEffect(text, callback, prefix = "") {
   typeNext();
 }
 
-/**
- * Replaces the action buttons with a single button. Builds elements directly (no innerHTML).
- */
-function renderButton({ id, label, ariaLabel, className, onClick, focus = true }) {
-  const buttonContainer = document.querySelector(".button-container");
-  if (!buttonContainer) {
-    console.error("Error: Button container not found.");
-    return;
-  }
+function createButton({ id, label, ariaLabel, className, onClick }) {
   const button = document.createElement("button");
   button.type = "button";
   button.id = id;
@@ -205,11 +199,27 @@ function renderButton({ id, label, ariaLabel, className, onClick, focus = true }
   button.textContent = label;
   button.setAttribute("aria-label", ariaLabel);
   button.addEventListener("click", onClick);
-  buttonContainer.replaceChildren(button);
-  buttonIn(button);
-  // Keep keyboard focus on the action area after the buttons are swapped.
-  if (focus) button.focus();
+  return button;
 }
+
+/**
+ * Replaces the action buttons with these buttons. Builds elements directly (no innerHTML).
+ * The first button is the primary one and takes keyboard focus.
+ */
+function renderButtons(specs, { focus = true } = {}) {
+  const buttonContainer = document.querySelector(".button-container");
+  if (!buttonContainer) {
+    console.error("Error: Button container not found.");
+    return;
+  }
+  const buttons = specs.map(createButton);
+  buttonContainer.replaceChildren(...buttons);
+  buttons.forEach((button) => buttonIn(button));
+  // Keep keyboard focus on the action area after the buttons are swapped.
+  if (focus) buttons[0].focus();
+}
+
+const renderButton = (spec) => renderButtons([spec], { focus: spec.focus });
 
 function setActionButtonsDisabled(disabled) {
   document.querySelectorAll(".button-container button").forEach((button) => {
@@ -228,15 +238,45 @@ function showPunchlineButton({ focus = true } = {}) {
   });
 }
 
-function showAnotherJokeButton({ focus = true } = {}) {
-  renderButton({
+// With `copy`, a Copy button for the joke on screen sits beside "Get another joke!".
+function showAnotherJokeButton({ focus = true, copy = false } = {}) {
+  const another = {
     id: "joke-again-button",
     label: "Get another joke!",
     ariaLabel: "Get another joke",
     className: "button-blue",
-    onClick: initializeJoke,
-    focus
-  });
+    onClick: initializeJoke
+  };
+  const copyButton = {
+    id: "copy-button",
+    label: "Copy",
+    ariaLabel: "Copy the joke to the clipboard",
+    className: "button-secondary",
+    onClick: copyJoke
+  };
+  renderButtons(copy ? [another, copyButton] : [another], { focus });
+}
+
+// Briefly replaces the Copy button's label with the result.
+function flashCopyResult(button, label, ariaLabel) {
+  button.textContent = label;
+  button.setAttribute("aria-label", ariaLabel);
+  setTimeout(() => {
+    button.textContent = "Copy";
+    button.setAttribute("aria-label", "Copy the joke to the clipboard");
+  }, COPY_FEEDBACK_MS);
+}
+
+async function copyJoke(event) {
+  const button = event.currentTarget;
+  const joke = currentJoke;
+  try {
+    await navigator.clipboard.writeText(joke.isOneLiner ? joke.setup : `${joke.setup} ${joke.punchline}`);
+    flashCopyResult(button, "Copied", "Copied the joke to the clipboard");
+  } catch (error) {
+    console.error("Copy failed:", error);
+    flashCopyResult(button, "Could not copy", "Could not copy the joke to the clipboard");
+  }
 }
 
 function showRetryButton() {
@@ -322,6 +362,12 @@ async function dailyOnMessage() {
     : "Daily joke on: the first one arrives within the hour";
 }
 
+// The stored history of recent setups, newest first; anything that is not a list of strings is dropped.
+async function loadRecentSetups() {
+  const { [RECENT_SETUPS_KEY]: stored } = await storageGet(RECENT_SETUPS_KEY);
+  return Array.isArray(stored) ? stored.filter((setup) => typeof setup === "string") : [];
+}
+
 export async function initializeJoke() {
   const myRequest = ++requestId;
   setActionButtonsDisabled(true);
@@ -330,7 +376,10 @@ export async function initializeJoke() {
 
   const previousSetup = currentJoke && currentJoke.setup;
   const minDelay = waitMinThinking();
-  let joke = await fetchJoke(previousSetup);
+  const recent = await loadRecentSetups();
+  // The joke on screen counts as seen even if it is not in the stored history yet.
+  const seen = [...new Set(previousSetup ? [previousSetup, ...recent] : recent)];
+  let joke = await fetchJoke(seen);
   await minDelay;
   if (myRequest !== requestId) return;
 
@@ -352,13 +401,17 @@ export async function initializeJoke() {
   }
 
   currentJoke = joke;
-  // A joke shown here counts as today's daily joke, so the daily window will not repeat it.
-  storageSet({ [LAST_POPUP_DATE_KEY]: todayString() });
+  // A joke shown here counts as today's daily joke, so the daily window will not repeat it,
+  // and joins the recent history.
+  storageSet({
+    [LAST_POPUP_DATE_KEY]: todayString(),
+    [RECENT_SETUPS_KEY]: [joke.setup, ...recent.filter((setup) => setup !== joke.setup)].slice(0, RECENT_SETUPS_LIMIT)
+  });
   playState("setup");
   typeWriterEffect(joke.setup, () => {
     if (joke.isOneLiner) {
       playState("punch");
-      showAnotherJokeButton();
+      showAnotherJokeButton({ copy: true });
     } else {
       playState("cue");
       showPunchlineButton();
@@ -383,7 +436,7 @@ export function revealPunchline() {
     joke.punchline,
     () => {
       playState("punch");
-      showAnotherJokeButton();
+      showAnotherJokeButton({ copy: true });
     },
     `${joke.setup} `
   );

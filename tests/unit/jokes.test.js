@@ -10,6 +10,7 @@ import {
   FETCH_TIMEOUT_MS,
   TOTAL_TIMEOUT_MS
 } from "../../jokes.js";
+import { offlineJokes } from "../../offline-jokes.js";
 
 const json = (body, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
 const api = (name) => [byjcApi, ...fallbackApis].find((a) => a.name === name);
@@ -211,7 +212,7 @@ describe("fetchJoke chain", () => {
   it("uses byjc first and stops there when it works", async () => {
     const fetchMock = routeFetch({ "www.byjc.dev": json({ setup: "S", punchline: "P" }) });
     vi.stubGlobal("fetch", fetchMock);
-    expect(await fetchJoke(null, inOrder)).toEqual({ setup: "S", punchline: "P", isOneLiner: false });
+    expect(await fetchJoke([], inOrder)).toEqual({ setup: "S", punchline: "P", isOneLiner: false });
     expect(hosts(fetchMock)).toEqual(["www.byjc.dev"]);
   });
 
@@ -221,7 +222,7 @@ describe("fetchJoke chain", () => {
       "icanhazdadjoke.com": json({ joke: "Why not? Because it is late." })
     });
     vi.stubGlobal("fetch", fetchMock);
-    expect(await fetchJoke(null, inOrder)).toEqual({ setup: "Why not?", punchline: "Because it is late.", isOneLiner: false });
+    expect(await fetchJoke([], inOrder)).toEqual({ setup: "Why not?", punchline: "Because it is late.", isOneLiner: false });
     expect(hosts(fetchMock)).toEqual(["www.byjc.dev", "official-joke-api.appspot.com", "v2.jokeapi.dev", "icanhazdadjoke.com"]);
     expect(console.warn).toHaveBeenCalledWith("Joke source failed (byjc API):", "Failed to fetch");
   });
@@ -233,7 +234,7 @@ describe("fetchJoke chain", () => {
       "official-joke-api.appspot.com": json({ setup: "S2", punchline: "P2" })
     });
     vi.stubGlobal("fetch", fetchMock);
-    expect(await fetchJoke(null, { ...inOrder, timeoutMs: 20 })).toMatchObject({ setup: "S2" });
+    expect(await fetchJoke([], { ...inOrder, timeoutMs: 20 })).toMatchObject({ setup: "S2" });
   });
 
   it("gives up at the overall deadline instead of waiting out every source", async () => {
@@ -248,7 +249,8 @@ describe("fetchJoke chain", () => {
     const started = performance.now();
     // Per source 60 ms, whole chain 100 ms: byjc times out, the next source is cut off by the
     // deadline, and the last two are never tried.
-    expect(await fetchJoke(null, { ...inOrder, timeoutMs: 60, totalTimeoutMs: 100 })).toBeNull();
+    const joke = await fetchJoke([], { ...inOrder, timeoutMs: 60, totalTimeoutMs: 100 });
+    expect(offlineJokes.map((j) => j.setup)).toContain(joke.setup);
     const elapsed = performance.now() - started;
     expect(hosts(fetchMock)).toEqual(["www.byjc.dev", "official-joke-api.appspot.com"]);
     expect(elapsed).toBeGreaterThanOrEqual(95);
@@ -261,14 +263,15 @@ describe("fetchJoke chain", () => {
     expect(TOTAL_TIMEOUT_MS).toBeLessThan(4 * FETCH_TIMEOUT_MS);
     const timeout = vi.spyOn(AbortSignal, "timeout");
     vi.stubGlobal("fetch", routeFetch({ "www.byjc.dev": json({ setup: "S", punchline: "P" }) }));
-    await fetchJoke(null, inOrder);
+    await fetchJoke([], inOrder);
     expect(timeout).toHaveBeenCalledWith(TOTAL_TIMEOUT_MS);
     expect(timeout).toHaveBeenCalledWith(FETCH_TIMEOUT_MS);
   });
 
-  it("resolves null when every source fails", async () => {
+  it("falls back to a bundled joke when every source fails", async () => {
     vi.stubGlobal("fetch", routeFetch(ALL_FAIL));
-    expect(await fetchJoke(null, inOrder)).toBeNull();
+    // random() = 0 picks the first bundled joke.
+    expect(await fetchJoke([], { random: () => 0 })).toEqual({ ...offlineJokes[0], isOneLiner: false });
     expect(console.warn).toHaveBeenCalledTimes(4);
   });
 
@@ -279,13 +282,33 @@ describe("fetchJoke chain", () => {
       "official-joke-api.appspot.com": json({ setup: "New", punchline: "P" })
     });
     vi.stubGlobal("fetch", fetchMock);
-    expect(await fetchJoke("Same", inOrder)).toMatchObject({ setup: "New" });
-    expect(console.warn).toHaveBeenCalledWith("Joke source repeated the current joke (byjc API)");
+    expect(await fetchJoke(["Same"], inOrder)).toMatchObject({ setup: "New" });
+    expect(console.warn).toHaveBeenCalledWith("Joke source repeated a recent joke (byjc API)");
   });
 
-  it("returns null when every working source repeats the current joke", async () => {
+  it("skips any setup in the recent history, not just the current one", async () => {
+    const fetchMock = routeFetch({
+      "www.byjc.dev": json({ setup: "Old one", punchline: "P" }),
+      "official-joke-api.appspot.com": json({ setup: "Older one", punchline: "P" }),
+      "v2.jokeapi.dev": json({ setup: "Fresh", delivery: "P" })
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await fetchJoke(["Current", "Old one", "Older one"], inOrder)).toMatchObject({ setup: "Fresh" });
+    expect(hosts(fetchMock)).toEqual(["www.byjc.dev", "official-joke-api.appspot.com", "v2.jokeapi.dev"]);
+  });
+
+  it("uses a not-yet-seen bundled joke when every source only returns seen jokes", async () => {
     vi.stubGlobal("fetch", routeFetch({ ...ALL_FAIL, "www.byjc.dev": json({ setup: "Same", punchline: "P" }) }));
-    expect(await fetchJoke("Same", inOrder)).toBeNull();
+    const seen = ["Same", ...offlineJokes.slice(1).map((j) => j.setup)];
+    // Only the first bundled joke is unseen, so it is the one picked whatever random says.
+    expect(await fetchJoke(seen, { random: () => 0.999 })).toMatchObject({ setup: offlineJokes[0].setup });
+  });
+
+  it("uses any bundled joke when the history has seen them all", async () => {
+    vi.stubGlobal("fetch", routeFetch(ALL_FAIL));
+    const seen = offlineJokes.map((j) => j.setup);
+    const joke = await fetchJoke(seen, { random: () => 0 });
+    expect(joke).toMatchObject({ setup: offlineJokes[0].setup });
   });
 
   it("defaults to Math.random for the fallback order", async () => {
@@ -293,5 +316,29 @@ describe("fetchJoke chain", () => {
     vi.stubGlobal("fetch", routeFetch({ "www.byjc.dev": json({ setup: "S", punchline: "P" }) }));
     await fetchJoke();
     expect(random).toHaveBeenCalled();
+  });
+});
+
+describe("sources and CORS", () => {
+  it("marks only the byjc API as covered by the host permission", () => {
+    expect(byjcApi.coveredByHostPermission).toBe(true);
+    expect(fallbackApis.filter((a) => a.coveredByHostPermission)).toEqual([]);
+  });
+});
+
+describe("JokeAPI source", () => {
+  it("asks for puns only, safe mode on, and not the Misc category", () => {
+    const url = new URL(api("JokeAPI").url);
+    expect(url.pathname).toBe("/joke/Pun");
+    expect(url.searchParams.get("type")).toBe("twopart");
+    expect(url.searchParams.has("safe-mode")).toBe(true);
+  });
+});
+
+describe("bundled jokes", () => {
+  it("holds a few dozen clean two-part jokes with unique setups", () => {
+    expect(offlineJokes.length).toBeGreaterThanOrEqual(24);
+    for (const joke of offlineJokes) expect(normalizeJoke(joke)).toMatchObject({ isOneLiner: false });
+    expect(new Set(offlineJokes.map((j) => j.setup)).size).toBe(offlineJokes.length);
   });
 });

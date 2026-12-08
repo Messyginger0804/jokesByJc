@@ -1,0 +1,42 @@
+// Bundled last-resort jokes, used by jokes.js only when every remote source fails or is
+// out of unseen jokes. Plain data: no DOM or chrome.* access.
+// Every entry is a clean, widely told two-part joke picked for the extension.
+
+export const offlineJokes = [
+  { setup: "Why did the scarecrow win an award?", punchline: "He was outstanding in his field." },
+  { setup: "What do you call a fish with no eyes?", punchline: "A fsh." },
+  { setup: "Why don't skeletons fight each other?", punchline: "They don't have the guts." },
+  { setup: "What do you call cheese that isn't yours?", punchline: "Nacho cheese." },
+  { setup: "Why did the bicycle fall over?", punchline: "It was two tired." },
+  { setup: "What did the ocean say to the beach?", punchline: "Nothing, it just waved." },
+  { setup: "Why can't you trust an atom?", punchline: "They make up everything." },
+  { setup: "What do you call a sleeping dinosaur?", punchline: "A dino-snore." },
+  { setup: "Why did the tomato turn red?", punchline: "It saw the salad dressing." },
+  { setup: "What kind of tree fits in your hand?", punchline: "A palm tree." },
+  { setup: "Why did the math book look so sad?", punchline: "It had too many problems." },
+  { setup: "What do you call a bear with no teeth?", punchline: "A gummy bear." },
+  { setup: "Why do bees have sticky hair?", punchline: "They use honeycombs." },
+  { setup: "What did the left eye say to the right eye?", punchline: "Between us, something smells." },
+  { setup: "Why was the computer cold?", punchline: "It left its Windows open." },
+  { setup: "What do you call a boomerang that doesn't come back?", punchline: "A stick." },
+  { setup: "Why did the coffee file a police report?", punchline: "It got mugged." },
+  { setup: "What do clouds wear under their clothes?", punchline: "Thunderwear." },
+  { setup: "Why did the cookie go to the doctor?", punchline: "It felt crummy." },
+  { setup: "What's orange and sounds like a parrot?", punchline: "A carrot." },
+  { setup: "Why did the golfer bring two pairs of pants?", punchline: "In case he got a hole in one." },
+  { setup: "What do you call a lazy kangaroo?", punchline: "A pouch potato." },
+  { setup: "Why did the banana go to the doctor?", punchline: "It wasn't peeling well." },
+  { setup: "What did one wall say to the other wall?", punchline: "I'll meet you at the corner." },
+  { setup: "Why do programmers prefer dark mode?", punchline: "Because light attracts bugs." },
+  { setup: "What do you call a pile of cats?", punchline: "A meowtain." },
+  { setup: "Why did the picture go to jail?", punchline: "It was framed." },
+  { setup: "What's a ghost's favorite dessert?", punchline: "I scream." },
+  { setup: "Why did the student eat his homework?", punchline: "The teacher said it was a piece of cake." },
+  { setup: "What do you call a train carrying bubblegum?", punchline: "A chew-chew train." },
+  { setup: "Why are ghosts bad liars?", punchline: "You can see right through them." },
+  { setup: "What did the grape do when it got stepped on?", punchline: "It let out a little wine." },
+  { setup: "Why did the developer go broke?", punchline: "He used up all his cache." },
+  { setup: "What do you call a dog that does magic tricks?", punchline: "A labracadabrador." },
+  { setup: "Why was the broom late?", punchline: "It over-swept." },
+  { setup: "What do you get when you cross a snowman with a vampire?", punchline: "Frostbite." }
+];

@@ -10,7 +10,7 @@ import { referencedAssets, uncoveredShippedFiles } from "./package-guards.mjs";
 
 const ZIP = "jokesByJc-extension.zip";
 const UNPACKED = "dist/unpacked";
-const SHIPPED_FILES = ["manifest.json", "background.js", "storage-keys.js", "popup.html", "popup.js", "jokes.js", "motion.js", "styles.css", "ad.css", "vendor/motion-mini.js", "vendor/confetti.js"];
+const SHIPPED_FILES = ["manifest.json", "background.js", "storage-keys.js", "popup.html", "popup.js", "jokes.js", "offline-jokes.js", "motion.js", "styles.css", "ad.css", "vendor/motion-mini.js", "vendor/confetti.js"];
 const SHIPPED_DIRS = ["icons", "images", "vendor/licenses"];
 
 const failures = [];

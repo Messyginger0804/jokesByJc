@@ -261,13 +261,13 @@ describe("cached joke on open", () => {
     await load({ store: { lastJoke: fresh({ ...TWO_PART, punchlineShown: true }) } });
     expect(text()).toBe(`${TWO_PART.setup} ${TWO_PART.punchline}`);
     expect(motion.playState).toHaveBeenLastCalledWith("restore", { pose: "coolguy" });
-    expect(buttons().map((b) => b.id)).toEqual(["joke-again-button"]);
+    expect(buttons().map((b) => b.id)).toEqual(["joke-again-button", "copy-button"]);
   });
 
   it("treats the older cache format (no punchlineShown) as already shown", async () => {
     await load({ store: { lastJoke: fresh({ setup: "Old", punchline: "Format" }) } });
     expect(text()).toBe("Old Format");
-    expect(buttons().map((b) => b.id)).toEqual(["joke-again-button"]);
+    expect(buttons().map((b) => b.id)).toEqual(["joke-again-button", "copy-button"]);
   });
 
   it("restores a one-liner as just its text", async () => {
@@ -277,7 +277,7 @@ describe("cached joke on open", () => {
 
   it("restores a one-liner with the another-joke button", async () => {
     await load({ store: { lastJoke: fresh({ ...ONE_LINER, punchlineShown: false }) } });
-    expect(buttons().map((b) => b.id)).toEqual(["joke-again-button"]);
+    expect(buttons().map((b) => b.id)).toEqual(["joke-again-button", "copy-button"]);
   });
 
   it("ignores a cached joke from an earlier day", async () => {
@@ -321,7 +321,10 @@ describe("cached joke on open", () => {
       beforeImport: () => {
         const realGet = chrome.storage.local.get;
         chrome.storage.local.get = vi.fn((key, callback) => {
+          // Only the cache read is held back; the recent-history read goes through.
+          if (key !== "lastJoke") return realGet(key, callback);
           releaseRead = () => realGet(key, callback);
+          return undefined;
         });
       }
     });
@@ -400,7 +403,8 @@ describe("joke flow", () => {
     expect(button("yes-button").disabled).toBe(true);
     expect(button("no-button").disabled).toBe(false);
     expect(states()).toEqual(["intro", "thinking"]);
-    expect(jokes.fetchJoke).toHaveBeenCalledWith(null);
+    await settle();
+    expect(jokes.fetchJoke).toHaveBeenCalledWith([]);
 
     // The thinking line is typed out while the joke loads.
     await vi.advanceTimersByTimeAsync(1500);
@@ -437,7 +441,7 @@ describe("joke flow", () => {
     button("yes-button").click();
     await runToEnd();
     expect(states().slice(-2)).toEqual(["setup", "punch"]);
-    expect(buttons().map((b) => b.id)).toEqual(["joke-again-button"]);
+    expect(buttons().map((b) => b.id)).toEqual(["joke-again-button", "copy-button"]);
   });
 
   it("asks for a different joke than the one on screen", async () => {
@@ -445,7 +449,8 @@ describe("joke flow", () => {
     jokes.fetchJoke.mockResolvedValue(ONE_LINER);
     button("joke-again-button").click();
     expect(states().at(-1)).toBe("again");
-    expect(jokes.fetchJoke).toHaveBeenCalledWith(TWO_PART.setup);
+    await settle();
+    expect(jokes.fetchJoke).toHaveBeenCalledWith([TWO_PART.setup]);
   });
 
   it("uses the cached joke when every source fails and nothing is on screen", async () => {
@@ -551,7 +556,10 @@ describe("joke flow", () => {
     let releaseRead;
     const realGet = chrome.storage.local.get;
     chrome.storage.local.get = vi.fn((key, callback) => {
+      // Only the cache read is held back; the recent-history read goes through.
+      if (key !== "lastJoke") return realGet(key, callback);
       releaseRead = () => realGet(key, callback);
+      return undefined;
     });
     button("yes-button").click();
     await vi.advanceTimersByTimeAsync(2000);
@@ -800,5 +808,137 @@ describe("accessibility: label in name (WCAG 2.5.3)", () => {
     button("joke-button").click();
     await runToEnd();
     expectLabelContainsVisibleText(button("joke-again-button"));
+  });
+});
+
+describe("recent jokes history", () => {
+  const recent = () => chrome.storage.local.data.recentSetups;
+
+  it("asks for a joke that is not the one on screen or in the stored history", async () => {
+    await load({ store: { lastJoke: fresh({ ...TWO_PART, punchlineShown: true }), recentSetups: ["Older", TWO_PART.setup, "Oldest"] } });
+    jokes.fetchJoke.mockResolvedValue(ONE_LINER);
+    button("joke-again-button").click();
+    await settle();
+    expect(jokes.fetchJoke).toHaveBeenCalledWith([TWO_PART.setup, "Older", "Oldest"]);
+  });
+
+  it("remembers each shown setup, newest first, without duplicates", async () => {
+    await load({ store: { recentSetups: ["Older", ONE_LINER.setup] } });
+    jokes.fetchJoke.mockResolvedValue(ONE_LINER);
+    button("yes-button").click();
+    await runToEnd();
+    expect(recent()).toEqual([ONE_LINER.setup, "Older"]);
+  });
+
+  it("keeps only the 20 most recent setups", async () => {
+    const twenty = Array.from({ length: 20 }, (_, i) => `Setup ${i}`);
+    await load({ store: { recentSetups: twenty } });
+    jokes.fetchJoke.mockResolvedValue(TWO_PART);
+    button("yes-button").click();
+    await runToEnd();
+    expect(recent()).toHaveLength(20);
+    expect(recent()[0]).toBe(TWO_PART.setup);
+    expect(recent()).not.toContain("Setup 19");
+  });
+
+  it("ignores a stored history that is not a list of strings", async () => {
+    await load({ store: { recentSetups: "oops" } });
+    jokes.fetchJoke.mockResolvedValue(TWO_PART);
+    button("yes-button").click();
+    await settle();
+    expect(jokes.fetchJoke).toHaveBeenCalledWith([]);
+    await runToEnd();
+    expect(recent()).toEqual([TWO_PART.setup]);
+
+    await load({ store: { recentSetups: ["Fine", 42, null] } });
+    button("yes-button").click();
+    await settle();
+    expect(jokes.fetchJoke).toHaveBeenLastCalledWith(["Fine"]);
+  });
+
+  it("does not record anything when no joke could be shown", async () => {
+    await load({ store: { recentSetups: ["Older"] } });
+    jokes.fetchJoke.mockResolvedValue(null);
+    button("yes-button").click();
+    await runToEnd();
+    expect(recent()).toEqual(["Older"]);
+  });
+});
+
+describe("copy button", () => {
+  let writeText;
+
+  async function showJoke(joke = TWO_PART) {
+    await load();
+    jokes.fetchJoke.mockResolvedValue(joke);
+    button("yes-button").click();
+    await runToEnd();
+  }
+
+  beforeEach(() => {
+    writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+  });
+
+  it("is not offered until the punchline is revealed", async () => {
+    await showJoke();
+    expect(buttons().map((b) => b.id)).toEqual(["joke-button"]);
+    button("joke-button").click();
+    await runToEnd();
+    expect(buttons().map((b) => b.id)).toEqual(["joke-again-button", "copy-button"]);
+    expect(button("joke-again-button").getAttribute("aria-label")).toBe("Get another joke");
+    expect(document.activeElement).toBe(button("joke-again-button"));
+  });
+
+  it("is offered for a one-liner as soon as it is typed", async () => {
+    await showJoke(ONE_LINER);
+    expect(buttons().map((b) => b.id)).toEqual(["joke-again-button", "copy-button"]);
+  });
+
+  it("is offered when a revealed joke is restored, but not an unrevealed one", async () => {
+    await load({ store: { lastJoke: fresh({ ...TWO_PART, punchlineShown: true }) } });
+    expect(buttons().map((b) => b.id)).toEqual(["joke-again-button", "copy-button"]);
+    await load({ store: { lastJoke: fresh({ ...TWO_PART, punchlineShown: false }) } });
+    expect(buttons().map((b) => b.id)).toEqual(["joke-button"]);
+  });
+
+  it("copies the setup and punchline, says so, then goes back to normal", async () => {
+    await showJoke();
+    button("joke-button").click();
+    await runToEnd();
+    button("copy-button").click();
+    await settle();
+    expect(writeText).toHaveBeenCalledWith(`${TWO_PART.setup} ${TWO_PART.punchline}`);
+    expect(button("copy-button").textContent).toBe("Copied");
+    expect(button("copy-button").getAttribute("aria-label")).toBe("Copied the joke to the clipboard");
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(button("copy-button").textContent).toBe("Copy");
+    expect(button("copy-button").getAttribute("aria-label")).toBe("Copy the joke to the clipboard");
+  });
+
+  it("copies just the setup of a one-liner", async () => {
+    await showJoke(ONE_LINER);
+    button("copy-button").click();
+    await settle();
+    expect(writeText).toHaveBeenCalledWith(ONE_LINER.setup);
+  });
+
+  it("says it could not copy when the clipboard rejects", async () => {
+    writeText.mockRejectedValue(new DOMException("denied", "NotAllowedError"));
+    await showJoke(ONE_LINER);
+    button("copy-button").click();
+    await settle();
+    expect(button("copy-button").textContent).toBe("Could not copy");
+    expect(console.error).toHaveBeenCalledWith("Copy failed:", expect.any(DOMException));
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(button("copy-button").textContent).toBe("Copy");
+  });
+
+  it("says it could not copy when there is no clipboard API", async () => {
+    vi.stubGlobal("navigator", {});
+    await showJoke(ONE_LINER);
+    button("copy-button").click();
+    await settle();
+    expect(button("copy-button").textContent).toBe("Could not copy");
   });
 });

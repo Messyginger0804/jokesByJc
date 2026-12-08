@@ -24,6 +24,7 @@ for p in \
   popup.html \
   popup.js \
   jokes.js \
+  offline-jokes.js \
   motion.js \
   vendor/motion-mini.js \
   vendor/confetti.js \

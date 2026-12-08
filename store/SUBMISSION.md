@@ -38,11 +38,12 @@ How it works
 
 Comfortable for everyone
 - With "reduce motion" turned on in your operating system, animations become simple fades and the confetti and tilt effects are switched off.
-- Jokes come from the developer's joke API at byjc.dev, with public joke APIs as a fallback.
+- Jokes come from the developer's joke API at byjc.dev, with public joke APIs as a fallback and a few
+  bundled jokes for when you are offline. A Copy button copies the joke to your clipboard.
 
 Private by design
 - No account, no sign-up, no analytics, no tracking.
-- The extension only stores your daily joke setting, the date of the last daily popup and the last joke shown, locally in your browser.
+- The extension only stores your daily joke setting, the date of the last daily popup and the last jokes shown, locally in your browser.
 
 The popup footer links to the developer's site (dfwsc.com) and blog (www.byjc.dev).
 ```
@@ -80,8 +81,8 @@ user opens the toolbar popup, and, only if the user turns it on, once a day in a
   or the screen is locked, so it does not open while nobody is there. No idle data is stored or
   sent anywhere."
 - `storage`: "Stores, locally on the device, the user's daily joke on/off setting, the date of the last
-  daily popup and the most recent joke, so the popup shows only once a day (if enabled) and can
-  show the last joke again when reopened. Nothing is synced or sent anywhere."
+  daily popup, the most recent joke and the setups of the last 20 jokes shown, so the popup shows
+  only once a day (if enabled), can show the last joke again when reopened and avoids repeats. Nothing is synced or sent anywhere."
 - Host permission `https://www.byjc.dev/*`: "Fetches jokes (plain JSON text) from the developer's
   own joke API at www.byjc.dev. No user data is sent with the request."
 - Remote code: **No.** "All JavaScript is included in the package. The two libraries (Motion and
@@ -89,9 +90,10 @@ user opens the toolbar popup, and, only if the user turns it on, once a day in a
   from a server."
 
 **Data usage** (from reading the source: `background.js`, `popup.js`, `jokes.js`):
-- The extension keeps three keys in `chrome.storage.local`: `dailyPopupEnabled` (the daily joke
+- The extension keeps four keys in `chrome.storage.local`: `dailyPopupEnabled` (the daily joke
   setting, a boolean, off when absent), `lastPopupDate` (a date string) and
-  `lastJoke` (the joke text, a revealed flag and a timestamp). Nothing else, and nothing leaves
+  `lastJoke` (the joke text, a revealed flag and a timestamp) and `recentSetups` (the opening lines
+  of the last 20 jokes shown). Nothing else, and nothing leaves
   the device.
 - Network: GET requests for a joke to `www.byjc.dev`, and if that fails to
   `official-joke-api.appspot.com`, `v2.jokeapi.dev` or `icanhazdadjoke.com`. They carry no user

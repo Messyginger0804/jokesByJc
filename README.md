@@ -34,8 +34,13 @@ see `vendor/README.md` for versions and the command used to rebuild them.
   [Official Joke API](https://official-joke-api.appspot.com/random_joke),
   [JokeAPI](https://v2.jokeapi.dev) and [icanhazdadjoke](https://icanhazdadjoke.com)
 - The whole search stops after 8 seconds, so "Thinking..." never waits out every timeout in turn
-- If every source fails, the last cached joke is shown (unless it is the one already on screen); otherwise a "Try again" button appears
+  (JokeAPI is asked for puns only, in its safe mode.)
+- The last ~20 joke setups are remembered, and a joke you have seen recently is skipped. If every
+  source fails, times out or only returns seen jokes, a joke bundled with the extension
+  (`offline-jokes.js`) is shown instead, so the popup still works offline
+- When a joke is fully shown, a "Copy" button copies "setup punchline" to the clipboard and says "Copied"
 - The last joke is stored in `chrome.storage.local` with a timestamp; a joke from an earlier day (or an older record without one) is not restored
+- The recent setups are stored as `recentSetups` (newest first, at most 20) in `chrome.storage.local`
 - The daily joke setting is `dailyPopupEnabled` in `chrome.storage.local`; a missing value means off
 - Only while it is on, `background.js` runs an hourly `chrome.alarms` check (plus one shortly after
   the browser starts) and opens `popup.html?daily=1` in its own window if today's joke hasn't been shown yet and the
@@ -49,6 +54,8 @@ see `vendor/README.md` for versions and the command used to rebuild them.
 - `https://www.byjc.dev/*` - fetch jokes from the byjc API
 
 The fallback APIs send `Access-Control-Allow-Origin: *`, so they don't need host permissions.
+A weekly GitHub Actions run (`check-apis.yml`) calls every live source with an extension `Origin` and
+opens an issue if one fails or a fallback stops sending a matching `Access-Control-Allow-Origin` (the byjc API is read through its host permission, so its header is only reported).
 
 Requires Chrome 116 or newer (`minimum_chrome_version` in the manifest), because `jokes.js` uses `AbortSignal.any`. This is not a permission and shows no install warning.
 
@@ -65,7 +72,7 @@ npm run coverage       # unit tests with the 100% coverage gate; HTML report in 
 npm run typecheck      # tsc checkJs over the extension's own JS (JSDoc types, @types/chrome)
 npm run e2e            # loads the unpacked extension in headless Chrome, joke APIs mocked
 npm run check:package  # runs build.sh and checks the zip contents, version and icon sizes
-npm run check:apis     # manual: calls every live joke source once (not run in CI)
+npm run check:apis     # calls every live joke source once and checks its CORS header (weekly in CI, never on PRs)
 ```
 
 `npm run check` runs lint, typecheck, coverage, the package check and the E2E suite against both the
@@ -112,6 +119,7 @@ scripts that generate them and the icons. None of it ships in the extension zip;
 - `storage-keys.js` - storage key names and the date helper shared by `popup.js` and `background.js` (no `chrome` calls)
 - `popup.js` - caching, the typewriter and the button flow; calls named animation states
 - `jokes.js` - joke sources, response parsing, validation and the fetch chain (shared with `scripts/check-apis.mjs`)
+- `offline-jokes.js` - bundled two-part jokes, the last resort when no remote source gives an unseen joke
 - `motion.js` - all popup animation (`playState("intro" | "thinking" | "again" | "setup" | "cue" | "punch" | "error")`)
 - `vendor/motion-mini.js` - [Motion](https://motion.dev) `animate` (mini), `spring`, `stagger`
 - `vendor/confetti.js` - [canvas-confetti](https://github.com/catdad/canvas-confetti), loaded only when the punchline lands
