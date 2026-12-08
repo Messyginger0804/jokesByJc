@@ -3,6 +3,7 @@
   "name": "Jokes By JC",
   "description": "A fun extension where a character tells a joke.",
   "version": "4.4",
+  "minimum_chrome_version": "116",
   "permissions": ["alarms", "idle", "storage"],
   "host_permissions": ["https://www.byjc.dev/*"],
   "background": {
