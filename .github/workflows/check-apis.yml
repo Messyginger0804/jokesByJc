@@ -1,0 +1,55 @@
+name: Check joke APIs
+
+# Weekly smoke test of the live joke sources, including the CORS header the popup relies on.
+# Never runs on pull requests and never blocks anything: a failure opens (or updates) one issue.
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-apis
+  cancel-in-progress: false
+
+jobs:
+  check-apis:
+    name: Live sources and CORS
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Check the live sources
+        id: check
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          node scripts/check-apis.mjs 2>&1 | tee check-apis.log
+      - name: Open or update the issue on failure
+        if: steps.check.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Joke API check failed"
+          {
+            echo "The weekly \`npm run check:apis\` run found a problem: $RUN_URL"
+            echo
+            echo '```'
+            grep -E '^(PASS|FAIL|[0-9]+/[0-9]+)' check-apis.log
+            echo '```'
+          } > body.md
+          number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number,title --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body-file body.md
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file body.md
+          fi

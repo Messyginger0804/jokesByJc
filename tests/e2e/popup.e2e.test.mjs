@@ -184,21 +184,22 @@ describe("joke flow", () => {
 });
 
 describe("all sources failing", () => {
-  it("shows the error and a working retry button (no cache)", () =>
+  it("shows a bundled joke, then skips it when asked for another (no cache)", () =>
     withExtension(async (ext) => {
-      let online = false;
-      const { page, log } = await openPopup(ext, { route: () => (online ? "ok" : "fail") });
+      const { page, log } = await openPopup(ext, { route: () => "fail" });
       await click(page, "yes-button");
-      await waitForButton(page, "retry-button");
-      assert.equal(await jokeText(page), "Oops! Could not fetch a joke.");
-      assert.equal(log.requests.length, 4, "tried every source once");
-      assert.equal(await page.evaluate(() => document.activeElement.id), "retry-button");
-
-      online = true;
-      await click(page, "retry-button");
       await waitForButton(page, "joke-button");
-      assert.equal(log.requests.at(-1), "www.byjc.dev");
-      assert.equal(await jokeText(page), bodies["www.byjc.dev"](log.requests.length).setup);
+      assert.equal(log.requests.length, 4, "tried every source once");
+      const first = await jokeText(page);
+      assert.notEqual(first, "Oops! Could not fetch a joke.");
+      assert.ok(first.endsWith("?"), "a bundled setup is on screen");
+
+      await click(page, "joke-button");
+      await waitForButton(page, "copy-button");
+      assert.ok((await jokeText(page)).startsWith(`${first} `), "setup stays, punchline follows");
+      await click(page, "joke-again-button");
+      await waitForButton(page, "joke-button");
+      assert.notEqual(await jokeText(page), first, "the bundled joke on screen is not repeated");
       assertClean(log, { allowNetworkErrors: true });
     }));
 
@@ -209,8 +210,9 @@ describe("all sources failing", () => {
       const { page, log } = await openPopup(ext, { route: () => "fail" });
       await waitForButton(page, "joke-again-button");
       await click(page, "joke-again-button");
-      await waitForButton(page, "retry-button");
-      assert.equal(await jokeText(page), "Oops! Could not fetch a joke.");
+      await waitForButton(page, "joke-button");
+      assert.notEqual(await jokeText(page), `${TWO_PART.setup} ${TWO_PART.punchline}`);
+      assert.notEqual(await jokeText(page), TWO_PART.setup);
       assertClean(log, { allowNetworkErrors: true });
     }));
 });

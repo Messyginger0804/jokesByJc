@@ -1,6 +1,8 @@
 // Joke sources and parsing. No DOM or chrome.* access, so this module is shared by
 // popup.js and scripts/check-apis.mjs (Node).
 
+import { offlineJokes } from "./offline-jokes.js";
+
 export const FETCH_TIMEOUT_MS = 5000;
 // Deadline for the whole chain, so "Thinking..." never waits out four 5 s timeouts in a row.
 export const TOTAL_TIMEOUT_MS = 8000;
@@ -9,6 +11,8 @@ export const byjcApi = {
   name: "byjc API",
   url: "https://www.byjc.dev/api/jokes/random",
   headers: {},
+  // manifest.json grants this host, so the popup can read it without a CORS header.
+  coveredByHostPermission: true,
   parseJoke: (data) => ({ setup: data.setup, punchline: data.punchline })
 };
 
@@ -22,7 +26,7 @@ export const fallbackApis = [
   },
   {
     name: "JokeAPI",
-    url: "https://v2.jokeapi.dev/joke/Pun,Misc?type=twopart&safe-mode",
+    url: "https://v2.jokeapi.dev/joke/Pun?type=twopart&safe-mode",
     headers: {},
     parseJoke: (data) => ({ setup: data.setup, punchline: data.delivery })
   },
@@ -111,13 +115,25 @@ export async function fetchJokeFrom(api, { timeoutMs = FETCH_TIMEOUT_MS, signal 
 }
 
 /**
+ * Picks a bundled joke, preferring one whose setup is not in `seen`. If the history has seen
+ * them all, any bundled joke will do.
+ */
+function pickOfflineJoke(seen, random) {
+  const unseen = offlineJokes.filter((joke) => !seen.has(joke.setup));
+  const pool = unseen.length > 0 ? unseen : offlineJokes;
+  return normalizeJoke(pool[Math.floor(random() * pool.length)]);
+}
+
+/**
  * Tries the byjc API first, then every fallback API in random order, within one overall deadline.
- * Skips a joke whose setup matches previousSetup so "another joke" never repeats.
- * Resolves with a joke, or null if every source failed or the deadline passed.
- * @param {string | undefined} previousSetup
+ * Skips any joke whose setup is in `seenSetups` (the joke on screen and the recent history), so
+ * "another joke" does not repeat. When every source fails, times out or only returns seen jokes,
+ * a bundled joke is the last resort, so this always resolves with a joke.
+ * @param {string[]} [seenSetups]
  * @param {{ random?: () => number, timeoutMs?: number, totalTimeoutMs?: number }} [options]
  */
-export async function fetchJoke(previousSetup, { random = Math.random, timeoutMs, totalTimeoutMs = TOTAL_TIMEOUT_MS } = {}) {
+export async function fetchJoke(seenSetups = [], { random = Math.random, timeoutMs, totalTimeoutMs = TOTAL_TIMEOUT_MS } = {}) {
+  const seen = new Set(seenSetups);
   const deadline = AbortSignal.timeout(totalTimeoutMs);
   for (const api of [byjcApi, ...shuffle(fallbackApis, random)]) {
     if (deadline.aborted) {
@@ -126,8 +142,8 @@ export async function fetchJoke(previousSetup, { random = Math.random, timeoutMs
     }
     try {
       const joke = await fetchJokeFrom(api, { timeoutMs, signal: deadline });
-      if (previousSetup && joke.setup === previousSetup) {
-        console.warn(`Joke source repeated the current joke (${api.name})`);
+      if (seen.has(joke.setup)) {
+        console.warn(`Joke source repeated a recent joke (${api.name})`);
         continue;
       }
       return joke;
@@ -135,5 +151,5 @@ export async function fetchJoke(previousSetup, { random = Math.random, timeoutMs
       console.warn(`Joke source failed (${api.name}):`, error.message);
     }
   }
-  return null;
+  return pickOfflineJoke(seen, random);
 }
