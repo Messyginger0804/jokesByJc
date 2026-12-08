@@ -31,6 +31,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
+      - name: Type check (checkJs)
+        run: npm run typecheck
       - name: Unit tests with coverage (fails under 100%)
         run: npm run coverage
       - name: Coverage summary

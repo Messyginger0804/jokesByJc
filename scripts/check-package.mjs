@@ -5,6 +5,8 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync, rmSync, mkdirSync, existsSync } from "node:fs";
 import { join, posix } from "node:path";
+import coverageConfig from "../vitest.config.js";
+import { referencedAssets, uncoveredShippedFiles } from "./package-guards.mjs";
 
 const ZIP = "jokesByJc-extension.zip";
 const UNPACKED = "dist/unpacked";
@@ -53,7 +55,14 @@ for (const file of entries.filter((e) => e.endsWith(".js") && !e.startsWith("ven
   const source = readFileSync(join(UNPACKED, file), "utf8");
   for (const [, ref] of source.matchAll(/(?:from|import\()\s*"(\.\/[^"]+)"/g)) referenced.add(posix.join(posix.dirname(file), ref));
 }
+// Assets named in shipped CSS (url(...)), JS and HTML (quoted images/ paths) count as referenced too.
+for (const file of entries.filter((e) => /\.(?:css|html)$/.test(e) || (e.endsWith(".js") && !e.startsWith("vendor/")))) {
+  for (const ref of referencedAssets(file, readFileSync(join(UNPACKED, file), "utf8"))) referenced.add(ref);
+}
 for (const ref of referenced) if (!existsSync(join(UNPACKED, ref))) fail(`referenced but not packaged: ${ref}`);
+
+// 3b. Every shipped first-party .js file is under the 100% coverage gate.
+for (const file of uncoveredShippedFiles(entries, coverageConfig.test.coverage.include)) fail(`shipped but not in the vitest coverage include: ${file}`);
 
 // 4. Icons are real PNGs at the size their manifest key names (the store rejects stretched ones).
 const iconSizes = new Map([...Object.entries(packagedManifest.icons), ...Object.entries(packagedManifest.action.default_icon)].map(([size, file]) => [`${file}@${size}`, [file, Number(size)]]));
