@@ -81,6 +81,10 @@ export function shuffle(list, random = Math.random) {
   return copy;
 }
 
+/**
+ * @param {{ name: string, url: string, headers?: Record<string, string>, parseJoke: (data: any) => any }} api
+ * @param {{ timeoutMs?: number, signal?: AbortSignal }} [options]
+ */
 export async function fetchJokeFrom(api, { timeoutMs = FETCH_TIMEOUT_MS, signal } = {}) {
   const timeout = AbortSignal.timeout(timeoutMs);
   const response = await fetch(api.url, {
@@ -98,6 +102,8 @@ export async function fetchJokeFrom(api, { timeoutMs = FETCH_TIMEOUT_MS, signal 
  * Tries the byjc API first, then every fallback API in random order, within one overall deadline.
  * Skips a joke whose setup matches previousSetup so "another joke" never repeats.
  * Resolves with a joke, or null if every source failed or the deadline passed.
+ * @param {string | undefined} previousSetup
+ * @param {{ random?: () => number, timeoutMs?: number, totalTimeoutMs?: number }} [options]
  */
 export async function fetchJoke(previousSetup, { random = Math.random, timeoutMs, totalTimeoutMs = TOTAL_TIMEOUT_MS } = {}) {
   const deadline = AbortSignal.timeout(totalTimeoutMs);

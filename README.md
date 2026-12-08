@@ -59,25 +59,29 @@ npm install            # dev dependencies, including Chrome for Testing for the 
 npm run lint           # ESLint
 npm test               # unit tests (Vitest + jsdom)
 npm run coverage       # unit tests with the 100% coverage gate; HTML report in coverage/
+npm run typecheck      # tsc checkJs over the extension's own JS (JSDoc types, @types/chrome)
 npm run e2e            # loads the unpacked extension in headless Chrome, joke APIs mocked
 npm run check:package  # runs build.sh and checks the zip contents, version and icon sizes
 npm run check:apis     # manual: calls every live joke source once (not run in CI)
 ```
 
+`npm run check` runs lint, typecheck, coverage, the package check and the E2E suite against both the
+source and the packaged build. Run it before you push.
+
 `EXT_DIR=dist/unpacked npm run e2e` runs the E2E suite against the packaged build that
 `check:package` unpacks.
 
-CI (`.github/workflows/ci.yml`) runs lint, unit tests with coverage, the package check and
+CI (`.github/workflows/ci.yml`) runs lint, the type check, unit tests with coverage, the package check and
 the E2E suite (source and packaged build) on pull requests and on pushes to `main`.
 
-`package.json` overrides `minimatch` to 11.0.6 because eslint 10 still asks for `^10.2.x`, which
-is affected by GHSA-g3hv-75wg-m249 (dev-only; nothing ships). Drop the override once eslint's own
-range allows a patched version. Don't use `npm audit fix --force`, which downgrades eslint to 9.
+Dev dependencies are pinned exactly. Dependabot (`.github/dependabot.yml`) opens one grouped PR a month
+for npm and one for GitHub Actions. After an update, run `npm audit`; fix in-range advisories with
+`npm audit fix`, and never `npm audit fix --force`, which downgrades eslint to 9. Nothing here ships.
 
 ## Packaging and releases
 
 CI uploads `jokesByJc-extension` (the zip) and the coverage report as artifacts on every run.
-To build locally, run `./build.sh` (or `npm run check:package`). The zip is not committed; `*.zip` is ignored.
+To build locally, run `./build.sh` (or `npm run check:package`). The zip is not committed; `*.zip` is ignored. Builds are reproducible: the same commit always gives the same zip bytes.
 
 ## Releasing
 
@@ -89,7 +93,7 @@ To build locally, run `./build.sh` (or `npm run check:package`). The zip is not 
    ```
 
 3. `.github/workflows/release.yml` runs the full CI checks, fails if the tag doesn't match the
-   manifest version, then publishes a GitHub release with `jokesByJc-vX.Y.zip` and its `.sha256`.
+   manifest version or isn't on `main`, then publishes a GitHub release with `jokesByJc-vX.Y.zip` and its `.sha256`.
 4. Download that zip and upload it to the Chrome Web Store developer dashboard (this step is manual).
    `store/SUBMISSION.md` has the listing text, permission justifications and the asset list.
 
