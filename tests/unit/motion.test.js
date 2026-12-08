@@ -408,7 +408,7 @@ describe("avatar pose fallbacks", () => {
     motion.playState("intro");
     el.pose("lol").dispatchEvent(new Event("error"));
     expect(el.pose("lol").style.visibility).toBe("hidden");
-    expect(console.error).toHaveBeenCalledWith("Avatar failed to load:", "images/lol.png");
+    expect(console.error).toHaveBeenCalledWith("Avatar failed to load:", "images/lol.webp");
     motion.playState("punch");
     expect(visiblePose()).toEqual(["intro"]);
   });
@@ -561,6 +561,9 @@ describe("press feedback", () => {
     motion.playState("intro");
     const before = lib.animations.length;
     yes().disabled = true;
+    pointer("pointerdown", yes());
+    yes().disabled = false;
+    yes().setAttribute("aria-disabled", "true");
     pointer("pointerdown", yes());
     pointer("pointerdown", el.bubble());
     pointer("pointerup", el.bubble());

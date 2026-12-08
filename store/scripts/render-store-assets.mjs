@@ -57,7 +57,7 @@ async function capturePopup(browser, popupUrl) {
   const fit = await page.evaluate(() => Math.ceil(document.documentElement.getBoundingClientRect().height) + 30);
   await page.setViewport({ width: 480, height: fit, deviceScaleFactor: 2 });
 
-  const button = (id) => page.waitForFunction((b) => document.getElementById(b) && !document.getElementById(b).disabled, { timeout: 20000 }, id);
+  const button = (id) => page.waitForFunction((b) => document.getElementById(b) && !document.getElementById(b).disabled && document.getElementById(b).getAttribute("aria-disabled") !== "true", { timeout: 20000 }, id);
   // The whole popup window, unmodified (confetti included, clipped at the window edge as in Chrome).
   const shot = async () => {
     const height = await page.evaluate(() => Math.ceil(document.documentElement.getBoundingClientRect().height));
@@ -250,8 +250,8 @@ try {
   for (const [name, cap, headline, sub] of shots) {
     await render(browser, screenshotHtml({ headline, sub, popup: cap.png }), 1280, 800, join(SHOTS, `${name}.png`));
   }
-  await render(browser, promoHtml({ width: 440, height: 280, avatar: "intro.png", title: "Jokes By JC", tagline: "A daily joke,<br>with a laugh." }), 440, 280, join(PROMO, "small-promo-440x280.png"));
-  await render(browser, promoHtml({ width: 1400, height: 560, avatar: "intro.png", title: "Jokes By JC", tagline: "A daily joke, with a laugh.", big: true }), 1400, 560, join(PROMO, "marquee-1400x560.png"));
+  await render(browser, promoHtml({ width: 440, height: 280, avatar: "intro.webp", title: "Jokes By JC", tagline: "A daily joke,<br>with a laugh." }), 440, 280, join(PROMO, "small-promo-440x280.png"));
+  await render(browser, promoHtml({ width: 1400, height: 560, avatar: "intro.webp", title: "Jokes By JC", tagline: "A daily joke, with a laugh.", big: true }), 1400, 560, join(PROMO, "marquee-1400x560.png"));
 } finally {
   await browser.close();
   rmSync(userDataDir, { recursive: true, force: true });

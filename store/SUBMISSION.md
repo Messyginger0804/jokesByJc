@@ -12,7 +12,7 @@ Store Developer Dashboard; nothing here is automated.
   verify with `sha256sum -c jokesByJc-v4.4.zip.sha256` after downloading both files)
 - Upload the release zip as-is. Don't rebuild it locally or zip the repo folder.
 - Manifest: version 4.4, manifest_version 3, permissions `alarms`, `idle`, `storage`, host permission
-  `https://www.byjc.dev/*`, `minimum_chrome_version` 116 (not a permission; `AbortSignal.any`). No content scripts, no remote code, `web_accessible_resources` empty.
+  `https://www.byjc.dev/*`, `minimum_chrome_version` 116 (not a permission; `AbortSignal.any`). No content scripts, no remote code, `web_accessible_resources` empty. A `commands` entry (`_execute_action`, suggested key `Alt+Shift+J`) opens the popup from the keyboard. It adds no permission and no install warning; users can remap or clear it at `chrome://extensions/shortcuts`.
 - Each later upload needs a higher `version` than the one published (bump it in a PR, then tag).
 
 ## Listing fields
@@ -35,6 +35,7 @@ How it works
 - The punchline lands with a laugh and a small burst of confetti. Ask for another whenever you like.
 - Optional: tick "Show me a joke once a day (opens a small window)" in the popup and a small joke window opens once a day. It is off by default and you can switch it off again at any time.
 - Reopen the popup and your last joke is still there.
+- Open the popup from the keyboard with Alt+Shift+J (change it at chrome://extensions/shortcuts).
 
 Comfortable for everyone
 - With "reduce motion" turned on in your operating system, animations become simple fades and the confetti and tilt effects are switched off.

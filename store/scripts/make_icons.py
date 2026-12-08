@@ -5,11 +5,11 @@ Usage (from the repo root):  python3 store/scripts/make_icons.py
 Needs Pillow (pip install pillow). Writes icons/icon{16,48,128}.png and the review
 sheet store/icons-src/icon-preview-sheet.png (store/ is not part of the extension package).
 
-Design: JC's laughing face (images/lol.png) on a blue rounded badge that uses the
+Design: JC's laughing face (images/lol.webp) on a blue rounded badge that uses the
 popup's accent blue, with a small white speech bubble in the corner. The badge
 fills the centre 96x96 of the 128 canvas (16 px transparent margin, as the
 Chrome Web Store asks). The 48 keeps the bubble. The 16 drops it and uses the
-front-facing smile from images/intro.png on a full-bleed circle, because the
+front-facing smile from images/intro.webp on a full-bleed circle, because the
 laughing face (eyes shut, head tilted) turns into a blob at that size.
 
 Shapes are drawn at 8x and downsampled. The avatar is always resampled straight
@@ -112,13 +112,13 @@ def save_png(img, path):
 
 ICONS = {
     # 96x96 badge centred in 128; face from the laughing pose.
-    128: dict(art="lol.png", badge_box=(16, 16, 112, 112), radius=24, face_crop=(78, 10, 226, 158),
+    128: dict(art="lol.webp", badge_box=(16, 16, 112, 112), radius=24, face_crop=(78, 10, 226, 158),
               face_dest=(22, 22, 112, 112), bubble_box=(18, 19, 50, 39)),
     # 48: 2 px margin, bubble kept.
-    48: dict(art="lol.png", badge_box=(2, 2, 46, 46), radius=11, face_crop=(78, 10, 226, 158),
+    48: dict(art="lol.webp", badge_box=(2, 2, 46, 46), radius=11, face_crop=(78, 10, 226, 158),
              face_dest=(7, 6, 49, 48), bubble_box=(3, 3, 19, 13)),
     # 16: full-bleed circle, front-facing smile, no bubble.
-    16: dict(art="intro.png", badge_box=(0, 0, 16, 16), radius=8, face_crop=(6, 10, 118, 122),
+    16: dict(art="intro.webp", badge_box=(0, 0, 16, 16), radius=8, face_crop=(6, 10, 118, 122),
              face_dest=(1, 1, 16, 16), circle=True),
 }
 

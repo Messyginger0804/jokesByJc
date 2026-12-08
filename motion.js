@@ -394,7 +394,7 @@ const PRESSABLE = ".button, .close-button";
 
 function pressDown(event) {
   const target = event.target.closest(PRESSABLE);
-  if (!target || target.disabled || reduced) return;
+  if (!target || target.disabled || target.getAttribute("aria-disabled") === "true" || reduced) return;
   animate(target, { transform: "scale(0.94)" }, { duration: 0.1, ease: "easeOut" });
 }
 
