@@ -12,7 +12,7 @@ Store Developer Dashboard; nothing here is automated.
   verify with `sha256sum -c jokesByJc-v4.4.zip.sha256` after downloading both files)
 - Upload the release zip as-is. Don't rebuild it locally or zip the repo folder.
 - Manifest: version 4.4, manifest_version 3, permissions `alarms`, `idle`, `storage`, host permission
-  `https://www.byjc.dev/*`. No content scripts, no remote code, `web_accessible_resources` empty.
+  `https://www.byjc.dev/*`, `minimum_chrome_version` 116 (not a permission; `AbortSignal.any`). No content scripts, no remote code, `web_accessible_resources` empty.
 - Each later upload needs a higher `version` than the one published (bump it in a PR, then tag).
 
 ## Listing fields
