@@ -6,6 +6,8 @@
 # SOURCE_DATE_EPOCH overrides the timestamp (default: the last commit time).
 # npm run check:package verifies the result.
 set -eu
+# zip stores DOS timestamps in local time; pin the zone so the bytes do not depend on the machine.
+export TZ=UTC
 cd "$(dirname "$0")"
 
 OUT="jokesByJc-extension.zip"
@@ -35,7 +37,9 @@ done
 find "$STAGE" -name '.DS_Store' -delete
 find "$STAGE" -type d -exec chmod 755 {} +
 find "$STAGE" -type f -exec chmod 644 {} +
-find "$STAGE" -exec touch -h -d "@$EPOCH" {} +
+# POSIX touch -t; the stamp comes from GNU date -d, falling back to BSD date -r.
+STAMP="$(date -u -d "@$EPOCH" +%Y%m%d%H%M.%S 2>/dev/null || date -u -r "$EPOCH" +%Y%m%d%H%M.%S)"
+find "$STAGE" -exec touch -h -t "$STAMP" {} +
 
 rm -f "$ROOT/$OUT"
 cd "$STAGE"
