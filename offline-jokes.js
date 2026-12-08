@@ -1,5 +1,6 @@
 // Bundled last-resort jokes, used by jokes.js only when every remote source fails or is
-// out of unseen jokes. Plain data: no DOM or chrome.* access. Every entry is a clean two-part joke.
+// out of unseen jokes. Plain data: no DOM or chrome.* access.
+// Every entry is a clean, widely told two-part joke picked for the extension.
 
 export const offlineJokes = [
   { setup: "Why did the scarecrow win an award?", punchline: "He was outstanding in his field." },

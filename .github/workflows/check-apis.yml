@@ -24,6 +24,8 @@ jobs:
       issues: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
@@ -44,7 +46,10 @@ jobs:
             echo "The weekly \`npm run check:apis\` run found a problem: $RUN_URL"
             echo
             echo '```'
-            grep -E '^(PASS|FAIL|[0-9]+/[0-9]+)' check-apis.log
+            # No match (the script crashed before printing results) must not abort the step.
+            grep -E '^(PASS|FAIL|NOTE|[0-9]+/[0-9]+)' check-apis.log || true
+            echo '--- last lines of output ---'
+            tail -n 15 check-apis.log
             echo '```'
           } > body.md
           number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number,title --jq "map(select(.title == \"$title\")) | .[0].number // empty")

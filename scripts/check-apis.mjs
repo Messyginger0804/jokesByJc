@@ -8,20 +8,25 @@
 // (it would start to matter if the permission were ever removed).
 import { byjcApi, fallbackApis, fetchJokeFrom } from "../jokes.js";
 import { checkCors } from "./cors-check.mjs";
+import { retryOnce } from "./retry.mjs";
 
 let passed = 0;
 const apis = [byjcApi, ...fallbackApis];
 
 for (const api of apis) {
   try {
-    const joke = await fetchJokeFrom(api);
-    try {
-      await checkCors(api);
-    } catch (error) {
-      // A host permission lets the popup read the response without CORS, so report and carry on.
-      if (!api.coveredByHostPermission) throw error;
-      console.log(`NOTE ${error.message} (not needed: the host permission covers it)`);
-    }
+    // One retry after a short delay, so a single 503 does not count as a failure.
+    const joke = await retryOnce(async () => {
+      const found = await fetchJokeFrom(api);
+      try {
+        await checkCors(api);
+      } catch (error) {
+        // A host permission lets the popup read the response without CORS, so report and carry on.
+        if (!api.coveredByHostPermission) throw error;
+        console.log(`NOTE ${error.message} (not needed: the host permission covers it)`);
+      }
+      return found;
+    });
     passed++;
     console.log(`PASS ${api.name} (joke and CORS)\n  ${joke.setup}\n  ${joke.punchline || "(one-liner)"}`);
   } catch (error) {
