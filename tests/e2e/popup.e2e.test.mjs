@@ -1,9 +1,10 @@
 // End-to-end: the real extension (unpacked) in headless Chrome, joke APIs mocked.
 // Run with: npm run e2e. Every test launches its own profile and seeds any storage it needs,
 // so tests can run alone (--test-name-pattern) or in any order.
-import { describe, it } from "node:test";
+import { describe, it as nodeIt } from "node:test";
 import assert from "node:assert/strict";
 import {
+  TEST_TIMEOUT_MS,
   launch,
   withProfile,
   withExtension,
@@ -17,6 +18,9 @@ import {
   bodies,
   isForcedNetworkError
 } from "./harness.mjs";
+
+// Every test gets its own timeout, so one hung test fails alone and the rest of the file still runs.
+const it = (name, fn) => nodeIt(name, { timeout: TEST_TIMEOUT_MS }, fn);
 
 const FALLBACK_TEXT = /Official|JokeAPI|dad joke/;
 const TWO_PART = { setup: "Seeded setup?", punchline: "Seeded punchline.", isOneLiner: false };

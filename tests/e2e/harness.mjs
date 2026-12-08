@@ -7,6 +7,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
+// Per-test cap, applied by e2e files through `test()` below. The CLI --test-timeout is a much
+// larger per-file guard (a file-level test in the parent covers every test in the file).
+export const TEST_TIMEOUT_MS = 60_000;
+
 export const EXT_DIR = resolve(process.env.EXT_DIR || ".");
 
 export const JOKE_HOSTS = ["www.byjc.dev", "official-joke-api.appspot.com", "v2.jokeapi.dev", "icanhazdadjoke.com"];
