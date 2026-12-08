@@ -293,6 +293,9 @@ async function initializeDailyToggle() {
   toggle.disabled = true;
   toggle.addEventListener("change", async () => {
     const wanted = toggle.checked;
+    // One change at a time: a second click during the write or the status lookup cannot
+    // race it and leave a message that disagrees with what is stored.
+    toggle.disabled = true;
     if (await storageSet({ [DAILY_POPUP_KEY]: wanted })) {
       saved = wanted;
       status.textContent = wanted ? await dailyOnMessage() : "Daily joke off";
@@ -300,6 +303,9 @@ async function initializeDailyToggle() {
       toggle.checked = saved;
       status.textContent = "Could not save that. Please try again.";
     }
+    toggle.disabled = false;
+    // Disabling dropped keyboard focus; put it back.
+    toggle.focus();
   });
 
   const stored = await storageGet(DAILY_POPUP_KEY);

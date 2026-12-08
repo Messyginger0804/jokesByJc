@@ -121,6 +121,7 @@ describe("daily joke toggle", () => {
     await load();
     toggle().click();
     expect(chrome.storage.local.data.dailyPopupEnabled).toBe(true);
+    await settle();
     toggle().click();
     expect(chrome.storage.local.data.dailyPopupEnabled).toBe(false);
   });
@@ -162,6 +163,25 @@ describe("daily joke toggle", () => {
     expect(status().textContent).toBe("Daily joke on: today's joke is already done, the next one arrives tomorrow");
   });
 
+  it("ignores a second change while a write is pending, so the message matches storage", async () => {
+    await load();
+    const pending = [];
+    chrome.storage.local.set = vi.fn((items, callback) => {
+      Object.assign(chrome.storage.local.data, items);
+      pending.push(callback);
+    });
+    toggle().click();
+    expect(toggle().disabled).toBe(true);
+    // A fast second click (off) while the first write has not finished.
+    toggle().click();
+    for (const done of pending) done();
+    await settle();
+    expect(chrome.storage.local.data.dailyPopupEnabled).toBe(true);
+    expect(status().textContent).toBe("Daily joke on: the first one arrives within the hour");
+    expect(toggle().checked).toBe(true);
+    expect(toggle().disabled).toBe(false);
+  });
+
   it("reverts the checkbox and shows an error when the write fails", async () => {
     await load();
     chrome.storage.local.set = vi.fn((items, callback) => {
@@ -173,6 +193,7 @@ describe("daily joke toggle", () => {
     await settle();
     expect(toggle().checked).toBe(false);
     expect(status().textContent).toBe("Could not save that. Please try again.");
+    expect(toggle().disabled).toBe(false);
     expect(console.error).toHaveBeenCalledWith("Storage write failed:", "quota");
   });
 
