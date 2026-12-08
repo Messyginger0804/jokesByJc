@@ -254,7 +254,7 @@ describe("cached joke on open", () => {
     expect(text()).toBe(TWO_PART.setup);
     expect(motion.playState).toHaveBeenLastCalledWith("restore", { pose: "pointing" });
     expect(buttons().map((b) => b.id)).toEqual(["joke-button"]);
-    expect(document.activeElement).not.toBe(button("joke-button"));
+    expect(document.activeElement).toBe(button("joke-button"));
   });
 
   it("restores a revealed joke with its setup and punchline and the cool pose", async () => {
@@ -400,8 +400,8 @@ describe("joke flow", () => {
     await load();
     jokes.fetchJoke.mockResolvedValue(TWO_PART);
     button("yes-button").click();
-    expect(button("yes-button").disabled).toBe(true);
-    expect(button("no-button").disabled).toBe(false);
+    expect(button("yes-button").getAttribute("aria-disabled")).toBe("true");
+    expect(button("no-button").hasAttribute("aria-disabled")).toBe(false);
     expect(states()).toEqual(["intro", "thinking"]);
     await settle();
     expect(jokes.fetchJoke).toHaveBeenCalledWith([]);
@@ -940,5 +940,133 @@ describe("copy button", () => {
     button("copy-button").click();
     await settle();
     expect(button("copy-button").textContent).toBe("Could not copy");
+  });
+});
+
+describe("accessibility: focus, announcements and loading", () => {
+  const live = () => document.getElementById("joke-live");
+  const joke = () => document.getElementById("joke");
+  const press = (target, key = "Enter") => target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+
+  async function startJoke(value = TWO_PART) {
+    await load();
+    jokes.fetchJoke.mockResolvedValue(value);
+    button("yes-button").click();
+    await vi.advanceTimersByTimeAsync(2010);
+  }
+
+  it("focuses Yes when the popup opens", async () => {
+    await load();
+    expect(document.activeElement).toBe(button("yes-button"));
+  });
+
+  it("types into an aria-hidden element and announces from a separate live region", async () => {
+    await load();
+    expect(joke().getAttribute("aria-hidden")).toBe("true");
+    const container = document.getElementById("joke-container");
+    expect(container.hasAttribute("aria-live")).toBe(false);
+    expect(container.hasAttribute("role")).toBe(false);
+    expect(live().getAttribute("role")).toBe("status");
+    expect(live().getAttribute("aria-live")).toBe("polite");
+    expect(live().textContent).toBe("Hey, wanna hear a joke?");
+  });
+
+  it("writes the full text once, only when a run finishes", async () => {
+    await load();
+    popup.typeWriterEffect("abc");
+    expect(text()).toBe("a");
+    expect(live().textContent).toBe("");
+    await vi.advanceTimersByTimeAsync(100);
+    expect(live().textContent).toBe("");
+    await vi.advanceTimersByTimeAsync(50);
+    expect(live().textContent).toBe("abc");
+  });
+
+  it("announces the setup after the thinking line, and only the punchline for the next run", async () => {
+    await startJoke();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(live().textContent).toBe("");
+    await runToEnd();
+    expect(live().textContent).toBe(TWO_PART.setup);
+    button("joke-button").click();
+    await runToEnd();
+    expect(live().textContent).toBe(TWO_PART.punchline);
+  });
+
+  it("announces the full text when a click finishes the run early", async () => {
+    await startJoke();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(live().textContent).toBe("");
+    document.getElementById("joke-container").click();
+    expect(live().textContent).toBe(TWO_PART.setup);
+    button("joke-button").click();
+    await vi.advanceTimersByTimeAsync(100);
+    press(document.body);
+    expect(live().textContent).toBe(TWO_PART.punchline);
+  });
+
+  it("announces at once under reduced motion", async () => {
+    await load({ reduced: true });
+    popup.typeWriterEffect("instant text");
+    expect(live().textContent).toBe("instant text");
+  });
+
+  it("announces a restored joke in full", async () => {
+    await load({ store: { lastJoke: fresh({ ...TWO_PART, punchlineShown: true }) } });
+    expect(live().textContent).toBe(`${TWO_PART.setup} ${TWO_PART.punchline}`);
+  });
+
+  it("dims only the thinking message", async () => {
+    await load();
+    jokes.fetchJoke.mockResolvedValue(TWO_PART);
+    button("yes-button").click();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(joke().classList.contains("is-thinking")).toBe(true);
+    await vi.advanceTimersByTimeAsync(1910);
+    expect(text()).not.toBe("Thinking of a good one...");
+    expect(joke().classList.contains("is-thinking")).toBe(false);
+    await runToEnd();
+    expect(joke().classList.contains("is-thinking")).toBe(false);
+  });
+
+  it("keeps the thinking style when a click finishes the thinking line", async () => {
+    await load();
+    jokes.fetchJoke.mockResolvedValue(TWO_PART);
+    button("yes-button").click();
+    await vi.advanceTimersByTimeAsync(300);
+    document.getElementById("joke-container").click();
+    expect(text()).toBe("Thinking of a good one...");
+    expect(joke().classList.contains("is-thinking")).toBe(true);
+  });
+
+  it("keeps focus on Yes while loading and ignores repeat presses", async () => {
+    await load();
+    jokes.fetchJoke.mockResolvedValue(TWO_PART);
+    button("yes-button").click();
+    expect(button("yes-button").disabled).toBe(false);
+    expect(document.activeElement).toBe(button("yes-button"));
+    button("yes-button").click();
+    button("yes-button").click();
+    await settle();
+    expect(jokes.fetchJoke).toHaveBeenCalledTimes(1);
+    await runToEnd();
+    expect(jokes.fetchJoke).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(button("joke-button"));
+  });
+
+  it("ignores repeat presses on the punchline and next-joke buttons", async () => {
+    await startJoke();
+    await runToEnd();
+    const punchline = button("joke-button");
+    punchline.click();
+    expect(document.activeElement).toBe(punchline);
+    punchline.click();
+    await runToEnd();
+    expect(states().filter((s) => s === "setup")).toHaveLength(2);
+
+    button("joke-again-button").click();
+    button("joke-again-button").click();
+    await settle();
+    expect(jokes.fetchJoke).toHaveBeenCalledTimes(2);
   });
 });

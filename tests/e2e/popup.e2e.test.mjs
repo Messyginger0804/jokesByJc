@@ -260,3 +260,86 @@ describe("reduced motion", () => {
       assertClean(log);
     }));
 });
+
+describe("accessibility and polish", () => {
+  // Waits for every running animation on the joke text or one of its ancestors (intro and state
+  // springs); the avatar's endless idle loops are not in that set.
+  const settleJokeAnimations = (page) =>
+    page.waitForFunction(
+      () => {
+        const joke = document.getElementById("joke");
+        return document.getAnimations().every((a) => {
+          const target = a.effect && a.effect.target;
+          return a.playState !== "running" || !target || !target.contains(joke);
+        });
+      },
+      { timeout: 5000 }
+    );
+
+  it("focuses Yes on open and uses the dark color scheme", () =>
+    withExtension(async (ext) => {
+      const { page, log } = await openPopup(ext);
+      assert.equal(await page.evaluate(() => document.activeElement.id), "yes-button");
+      assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme), "dark");
+      assertClean(log);
+    }));
+
+  it("tilts the avatar only, never an ancestor of the joke text", () =>
+    withExtension(async (ext) => {
+      const { page, log } = await openPopup(ext);
+      await settleJokeAnimations(page);
+      const result = await page.evaluate(() => {
+        const ancestors = [];
+        for (let el = document.getElementById("joke"); el; el = el.parentElement) {
+          ancestors.push({ id: el.id || el.className || el.tagName, transform: getComputedStyle(el).transform });
+        }
+        return { ancestors, avatar: getComputedStyle(document.querySelector(".avatar-stage")).transform };
+      });
+      assert.deepEqual(result.ancestors.filter((a) => a.transform !== "none" && a.transform !== "matrix(1, 0, 0, 1, 0, 0)"), [], "no tilted ancestor of the joke text");
+      assert.notEqual(result.avatar, "none");
+      assertClean(log);
+    }));
+
+  it("dims only the thinking line and keeps joke text at full contrast", () =>
+    withExtension(async (ext) => {
+      const { page, log } = await openPopup(ext, { reducedMotion: false });
+      const style = () =>
+        page.$eval("#joke", (el) => {
+          const s = getComputedStyle(el);
+          return { color: s.color, opacity: s.opacity, italic: s.fontStyle };
+        });
+      await click(page, "yes-button");
+      await settleJokeAnimations(page);
+      assert.deepEqual(await style(), { color: "rgb(184, 184, 184)", opacity: "1", italic: "italic" });
+      await page.waitForFunction(() => document.getElementById("joke").textContent !== "" && !/^Thinking/.test(document.getElementById("joke").textContent));
+      await settleJokeAnimations(page);
+      assert.deepEqual(await style(), { color: "rgb(255, 255, 255)", opacity: "1", italic: "normal" });
+      assertClean(log);
+    }));
+
+  it("announces from a hidden live region while typing into an aria-hidden element", () =>
+    withExtension(async (ext) => {
+      const { page, log } = await openPopup(ext);
+      await click(page, "yes-button");
+      assert.equal(await page.$eval("#joke", (el) => el.getAttribute("aria-hidden")), "true");
+      await waitForButton(page, "joke-button");
+      const joke = bodies["www.byjc.dev"](log.requests.length);
+      assert.equal(await page.$eval("#joke-live", (el) => el.textContent), joke.setup);
+      assertClean(log);
+    }));
+
+  it("keeps focus on Yes while loading, then moves it to the next button", () =>
+    withExtension(async (ext) => {
+      const { page, log } = await openPopup(ext);
+      await click(page, "yes-button");
+      assert.deepEqual(
+        await page.evaluate(() => ({ id: document.activeElement.id, aria: document.activeElement.getAttribute("aria-disabled"), disabled: document.activeElement.disabled })),
+        { id: "yes-button", aria: "true", disabled: false }
+      );
+      await click(page, "yes-button");
+      await waitForButton(page, "joke-button");
+      assert.equal(await page.evaluate(() => document.activeElement.id), "joke-button");
+      assert.equal(log.requests.filter((r) => r.includes("byjc")).length, 1, "the second press started no second fetch");
+      assertClean(log);
+    }));
+});

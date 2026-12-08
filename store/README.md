@@ -29,10 +29,10 @@ Screenshots and promo images are 24-bit PNGs with no alpha channel, as the store
 `python3 store/scripts/make_icons.py` (needs Pillow) writes `icons/icon{16,48,128}.png` and
 the preview sheet.
 
-- 128 and 48: JC's laughing face from `images/lol.png` on a blue rounded badge (the popup's
+- 128 and 48: JC's laughing face from `images/lol.webp` on a blue rounded badge (the popup's
   accent blue, `#3b82f6` to `#1d4ed8`) with a small white speech bubble. The shirt runs off the
   bottom of the badge.
-- 16: the front-facing smile from `images/intro.png` on a full-bleed blue circle, no bubble.
+- 16: the front-facing smile from `images/intro.webp` on a full-bleed blue circle, no bubble.
   The laughing face (eyes shut, head tilted) is unreadable at 16 px.
 - The avatar art is 240 px, so every icon is a downscale (Lanczos) straight from the source;
   nothing is upscaled. Badge and bubble shapes are drawn at 8x and downsampled.
@@ -51,7 +51,7 @@ Chrome for Testing) regenerates everything in `screenshots/` and `promo/`:
    the confetti comes out the same every run.
 3. Places each capture on a 1280x800 background in the popup's colours with a headline and
    one line of copy, and renders the promo tile and marquee from `icons/icon128.png` and
-   `images/intro.png` (mirrored, as the popup shows it).
+   `images/intro.webp` (mirrored, as the popup shows it).
 4. Re-encodes Chrome's RGBA PNGs as RGB and checks the final dimensions.
 
 The screenshots show the popup as it really renders; nothing in it is edited. Re-run both

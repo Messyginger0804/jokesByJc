@@ -91,12 +91,12 @@ export async function loadCachedJoke() {
   if (!joke.isOneLiner && lastJoke.punchlineShown === false) {
     setJokeText(joke.setup);
     playState("restore", { pose: "pointing" });
-    showPunchlineButton({ focus: false });
+    showPunchlineButton();
   } else {
     // Already revealed: show the whole joke, so the punchline the user last saw is still there.
     setJokeText(joke.isOneLiner ? joke.setup : `${joke.setup} ${joke.punchline}`);
     playState("restore", { pose: "coolguy" });
-    showAnotherJokeButton({ focus: false, copy: true });
+    showAnotherJokeButton({ copy: true });
   }
 }
 
@@ -134,12 +134,26 @@ function skipTyping() {
   if (finishTyping) finishTyping();
 }
 
-function setJokeText(text) {
+// Screen readers get the finished text from this visually hidden live region, never the
+// character-by-character typing. Clearing first makes a repeated message announce again.
+function announce(text) {
+  const live = document.getElementById("joke-live");
+  live.textContent = "";
+  live.textContent = text;
+}
+
+// Shows `text` at once. `announced` is what the live region says (default: all of `text`);
+// `thinking` dims the line (only the "Thinking..." message).
+function setJokeText(text, announced = text, thinking = false) {
   cancelTyping();
   const element = document.getElementById("joke");
   const container = document.getElementById("joke-container");
-  if (element) element.textContent = text;
+  if (element) {
+    element.textContent = text;
+    element.classList.toggle("is-thinking", thinking);
+  }
   if (container) container.setAttribute("aria-busy", "false");
+  announce(announced);
 }
 
 // Cache media query result to avoid creating new MediaQueryList on each call
@@ -147,31 +161,35 @@ const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
 
 /**
  * Types text into the joke element. Starting a new animation cancels any running one.
- * Respects prefers-reduced-motion and sets aria-busy so screen readers announce only the final text.
+ * Respects prefers-reduced-motion. The typing itself is aria-hidden; the finished `text` is written
+ * once to the live region (also when a click or Enter finishes the run early).
  * @param {string} text - The text to type out.
  * @param {function} [callback] - Called once typing finishes (or is skipped by a click or Enter).
  *   Not called if the animation is cancelled, which is how a newer request supersedes an older
  *   one's follow-up step.
  * @param {string} [prefix] - Text already on screen that stays; `text` is typed after it.
+ * @param {boolean} [thinking] - Style the line as the dimmed "Thinking..." message.
  */
-export function typeWriterEffect(text, callback, prefix = "") {
+export function typeWriterEffect(text, callback, prefix = "", thinking = false) {
   cancelTyping();
   const element = document.getElementById("joke");
   const container = document.getElementById("joke-container");
   if (!element) return;
 
   if (reducedMotionQuery.matches) {
-    setJokeText(prefix + text);
+    setJokeText(prefix + text, text, thinking);
     if (callback) callback();
     return;
   }
 
   if (container) container.setAttribute("aria-busy", "true");
   element.textContent = prefix;
+  element.classList.toggle("is-thinking", thinking);
+  document.getElementById("joke-live").textContent = "";
   let i = 0;
 
   finishTyping = () => {
-    setJokeText(prefix + text);
+    setJokeText(prefix + text, text, thinking);
     if (callback) callback();
   };
 
@@ -184,11 +202,21 @@ export function typeWriterEffect(text, callback, prefix = "") {
       typingTimer = null;
       finishTyping = null;
       if (container) container.setAttribute("aria-busy", "false");
+      announce(text);
       if (callback) callback();
     }
   }
 
   typeNext();
+}
+
+// A button that is busy loading stays focusable (aria-disabled, not disabled) so keyboard focus
+// is not lost; its presses do nothing, which keeps a repeat press from starting a second request.
+function ignoreWhileLoading(handler) {
+  return (event) => {
+    if (event.currentTarget.getAttribute("aria-disabled") === "true") return;
+    handler(event);
+  };
 }
 
 function createButton({ id, label, ariaLabel, className, onClick }) {
@@ -198,7 +226,7 @@ function createButton({ id, label, ariaLabel, className, onClick }) {
   button.className = `button ${className}`;
   button.textContent = label;
   button.setAttribute("aria-label", ariaLabel);
-  button.addEventListener("click", onClick);
+  button.addEventListener("click", ignoreWhileLoading(onClick));
   return button;
 }
 
@@ -206,7 +234,7 @@ function createButton({ id, label, ariaLabel, className, onClick }) {
  * Replaces the action buttons with these buttons. Builds elements directly (no innerHTML).
  * The first button is the primary one and takes keyboard focus.
  */
-function renderButtons(specs, { focus = true } = {}) {
+function renderButtons(specs) {
   const buttonContainer = document.querySelector(".button-container");
   if (!buttonContainer) {
     console.error("Error: Button container not found.");
@@ -216,30 +244,30 @@ function renderButtons(specs, { focus = true } = {}) {
   buttonContainer.replaceChildren(...buttons);
   buttons.forEach((button) => buttonIn(button));
   // Keep keyboard focus on the action area after the buttons are swapped.
-  if (focus) buttons[0].focus();
+  buttons[0].focus();
 }
 
-const renderButton = (spec) => renderButtons([spec], { focus: spec.focus });
+const renderButton = (spec) => renderButtons([spec]);
 
-function setActionButtonsDisabled(disabled) {
+// Marks the action buttons busy until the request ends and the buttons are replaced.
+function setActionButtonsLoading() {
   document.querySelectorAll(".button-container button").forEach((button) => {
-    if (button.id !== "no-button") /** @type {HTMLButtonElement} */ (button).disabled = disabled;
+    if (button.id !== "no-button") button.setAttribute("aria-disabled", "true");
   });
 }
 
-function showPunchlineButton({ focus = true } = {}) {
+function showPunchlineButton() {
   renderButton({
     id: "joke-button",
     label: "See the punchline!",
     ariaLabel: "See the punchline of the joke",
     className: "button-green",
-    onClick: revealPunchline,
-    focus
+    onClick: revealPunchline
   });
 }
 
 // With `copy`, a Copy button for the joke on screen sits beside "Get another joke!".
-function showAnotherJokeButton({ focus = true, copy = false } = {}) {
+function showAnotherJokeButton({ copy = false } = {}) {
   const another = {
     id: "joke-again-button",
     label: "Get another joke!",
@@ -254,7 +282,7 @@ function showAnotherJokeButton({ focus = true, copy = false } = {}) {
     className: "button-secondary",
     onClick: copyJoke
   };
-  renderButtons(copy ? [another, copyButton] : [another], { focus });
+  renderButtons(copy ? [another, copyButton] : [another]);
 }
 
 // Briefly replaces the Copy button's label with the result.
@@ -314,7 +342,10 @@ export function initializePopup() {
     if (event.key === "Enter" && !event.repeat && !target.closest("button, a, input")) skipTyping();
   });
 
-  document.getElementById("yes-button").addEventListener("click", initializeJoke);
+  const yes = document.getElementById("yes-button");
+  yes.addEventListener("click", ignoreWhileLoading(initializeJoke));
+  // Nothing else is focused on open, so the first Tab would land on Close.
+  yes.focus();
   document.getElementById("no-button").addEventListener("click", closePopup);
   document.getElementById("close-popup").addEventListener("click", closePopup);
 
@@ -370,9 +401,9 @@ async function loadRecentSetups() {
 
 export async function initializeJoke() {
   const myRequest = ++requestId;
-  setActionButtonsDisabled(true);
+  setActionButtonsLoading();
   playState(currentJoke ? "again" : "thinking");
-  typeWriterEffect("Thinking of a good one...");
+  typeWriterEffect("Thinking of a good one...", undefined, "", true);
 
   const previousSetup = currentJoke && currentJoke.setup;
   const minDelay = waitMinThinking();
@@ -421,7 +452,7 @@ export async function initializeJoke() {
 
 export function revealPunchline() {
   const joke = currentJoke;
-  setActionButtonsDisabled(true);
+  setActionButtonsLoading();
 
   if (!joke || !joke.punchline) {
     playState("error");

@@ -122,7 +122,7 @@ export function waitForButton(page, id, timeout = 20000) {
   return page.waitForFunction(
     (buttonId) => {
       const b = document.getElementById(buttonId);
-      return b && !b.disabled;
+      return b && !b.disabled && b.getAttribute("aria-disabled") !== "true";
     },
     { timeout },
     id
@@ -140,7 +140,7 @@ export function click(page, id) {
 export async function requestNewJoke(page) {
   await page.waitForFunction(() => {
     const b = document.querySelector(".button-container button");
-    return b && !b.disabled;
+    return b && !b.disabled && b.getAttribute("aria-disabled") !== "true";
   });
   let [first] = await buttonIds(page);
   if (first === "joke-button") {

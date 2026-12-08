@@ -16,19 +16,22 @@
       <main class="content">
         <!-- Joke and Avatar Section -->
         <div class="flex-container stage">
-          <div id="joke-container" aria-live="polite" role="status">
-            <p id="joke">Hey, wanna hear a joke?</p>
+          <!-- The visible text is typed one character at a time, so it is hidden from assistive
+               technology; #joke-live gets the full text once each run finishes. -->
+          <div id="joke-container">
+            <p id="joke" aria-hidden="true">Hey, wanna hear a joke?</p>
           </div>
+          <p id="joke-live" class="visually-hidden" role="status" aria-live="polite">Hey, wanna hear a joke?</p>
           <div class="avatar-stage" role="img" aria-label="JC mascot avatar">
             <div class="avatar-breathe">
               <div class="avatar-body">
                 <div class="avatar-flip">
-                  <img class="pose" data-pose="intro" src="images/intro.png" alt="" />
-                  <img class="pose" data-pose="thinking" src="images/thinking.png" alt="" />
-                  <img class="pose" data-pose="lol" src="images/lol.png" alt="" />
-                  <img class="pose" data-pose="coolguy" src="images/coolguy.png" alt="" />
+                  <img class="pose" data-pose="intro" src="images/intro.webp" alt="" />
+                  <img class="pose" data-pose="thinking" src="images/thinking.webp" alt="" />
+                  <img class="pose" data-pose="lol" src="images/lol.webp" alt="" />
+                  <img class="pose" data-pose="coolguy" src="images/coolguy.webp" alt="" />
                   <!-- Mirrored back, so JC points toward the speech bubble. -->
-                  <img class="pose pose-unflip" data-pose="pointing" src="images/pointing.png" alt="" />
+                  <img class="pose pose-unflip" data-pose="pointing" src="images/pointing.webp" alt="" />
                 </div>
               </div>
             </div>

@@ -7,8 +7,9 @@ A Chrome extension (Manifest V3) where an animated character tells you a joke.
 - **Interactive joke delivery** - Click "Yes" to hear a joke; the setup comes first and the punchline button reveals the rest, typed after the setup so both stay on screen. Question jokes from icanhazdadjoke ("How do you ... bouncy. You use ...") are split at the first sentence-ending period so the answer is not given away
 - **Typewriter effect** - Text is typed out (shown instantly if you prefer reduced motion); click the speech bubble, or press Enter, to finish typing at once (the short "thinking" pause stays)
 - **Animated avatar** - JC springs in, hops when you say yes, points at the punchline button,
-  laughs (with a confetti burst) at the punchline and settles into a cool pose; the card tilts
-  slightly toward the pointer
+  laughs (with a confetti burst) at the punchline and settles into a cool pose; the avatar tilts
+  slightly toward the pointer (the joke text stays flat)
+- **Keyboard and screen readers** - The popup opens with "Yes" (or the first button) focused, and a button keeps focus while a joke loads. Each finished line is announced once by a hidden live region instead of letter by letter. Open the popup from the keyboard with `Alt+Shift+J`; change it at `chrome://extensions/shortcuts`
 - **Reduced motion** - With "reduce motion" turned on in the OS, every animation becomes a short
   fade or an instant change, and confetti and tilt are off (changes apply live)
 - **Daily joke (optional, off by default)** - Tick "Show me a joke once a day" in the popup and a small joke window opens once per day, starting fresh at the intro. A joke you already saw in the toolbar popup today counts as the day's joke. The window is skipped, and tried again at the next hourly check, while you are idle or locked or the focused window is fullscreen. Nothing opens on its own until you tick the box. The box confirms the change (or reports a failed save) under it
@@ -52,6 +53,8 @@ see `vendor/README.md` for versions and the command used to rebuild them.
 - `idle` - check whether the user is active before the daily joke window opens, so it does not appear while they are away (no install warning)
 - `storage` - remember the last joke, the date of the last daily popup and the daily joke setting
 - `https://www.byjc.dev/*` - fetch jokes from the byjc API
+
+The `Alt+Shift+J` shortcut is a manifest `commands` entry (`_execute_action`), not a permission. It is user-remappable at `chrome://extensions/shortcuts`.
 
 The fallback APIs send `Access-Control-Allow-Origin: *`, so they don't need host permissions.
 A weekly GitHub Actions run (`check-apis.yml`) calls every live source with an extension `Origin` and
