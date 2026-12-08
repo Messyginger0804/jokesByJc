@@ -255,7 +255,7 @@ export function initializePopup() {
   document.getElementById("joke-container").addEventListener("click", skipTyping);
   document.addEventListener("keydown", (event) => {
     const target = /** @type {Element} */ (event.target);
-    if (event.key === "Enter" && !target.closest("button, a, input")) skipTyping();
+    if (event.key === "Enter" && !event.repeat && !target.closest("button, a, input")) skipTyping();
   });
 
   document.getElementById("yes-button").addEventListener("click", initializeJoke);

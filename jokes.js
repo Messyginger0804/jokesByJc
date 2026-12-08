@@ -37,6 +37,18 @@ export const fallbackApis = [
 // A joke that opens with one of these is a question, so "question. answer" also breaks at ". ".
 const QUESTION_START = /^(how|what|why|when|where|who|whom|whose|which|did|do|does|is|are|was|were|can|could|will|would|should)\b/i;
 
+// A period after one of these ends an abbreviation, not a sentence.
+const ABBREVIATION = /(?:^|\s)(?:mr|mrs|ms|dr|st|jr|sr|vs|etc|prof|mt|no)$/i;
+
+// Index of the first ". " that does not follow an abbreviation, or -1.
+function indexOfSentenceEnd(text) {
+  let index = text.indexOf(". ");
+  while (index !== -1 && ABBREVIATION.test(text.substring(0, index))) {
+    index = text.indexOf(". ", index + 1);
+  }
+  return index;
+}
+
 /**
  * Splits a single-line joke into setup/punchline at a natural break.
  * Returns the whole joke as the setup (no punchline) when there is no break.
@@ -47,7 +59,7 @@ export function splitOneLiner(joke) {
   const breaks = [[" - ", ""], ["? ", "?"], ["! ", "!"]];
   if (QUESTION_START.test(joke)) breaks.push([". ", "."]);
   for (const [pattern, keep] of breaks) {
-    const index = joke.indexOf(pattern);
+    const index = pattern === ". " ? indexOfSentenceEnd(joke) : joke.indexOf(pattern);
     if (index > 0 && index < joke.length - 5) {
       return {
         setup: joke.substring(0, index) + keep,

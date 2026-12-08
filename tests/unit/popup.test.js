@@ -471,6 +471,15 @@ describe("skip typing", () => {
     expect(button("joke-again-button")).not.toBeNull();
   });
 
+  it("ignores a held (repeating) Enter so typing that just started is not skipped", async () => {
+    await startJoke();
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", repeat: true, bubbles: true }));
+    expect(text()).not.toBe(TWO_PART.setup);
+    expect(states()).not.toContain("cue");
+    press(document.body);
+    expect(text()).toBe(TWO_PART.setup);
+  });
+
   it("does not skip the two second thinking beat", async () => {
     await load();
     jokes.fetchJoke.mockResolvedValue(TWO_PART);

@@ -76,6 +76,22 @@ describe("splitOneLiner", () => {
     expect(splitOneLiner(joke)).toEqual({ setup, punchline });
   });
 
+  it("does not split a question at an abbreviation's period", () => {
+    const joke = "Did Mr. Smith eat the whole pizza by himself";
+    expect(splitOneLiner(joke)).toEqual({ setup: joke, punchline: null });
+  });
+
+  it("skips abbreviations and splits a question at the next real '. '", () => {
+    expect(splitOneLiner("Why did Dr. Jones visit St. Louis. To see the arch")).toEqual({
+      setup: "Why did Dr. Jones visit St. Louis.",
+      punchline: "To see the arch"
+    });
+    expect(splitOneLiner("What did Mrs. Lee say to Prof. Kim. Nothing at all")).toEqual({
+      setup: "What did Mrs. Lee say to Prof. Kim.",
+      punchline: "Nothing at all"
+    });
+  });
+
   it.each([
     "The cat sat on the mat. It purred loudly all night.",
     "Dog days are over. Cats rule the whole house now.",

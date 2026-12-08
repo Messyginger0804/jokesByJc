@@ -14,7 +14,7 @@ Chrome Manifest V3 extension, vanilla ES modules, no build step for the extensio
 ## Joke fetch behaviour (`jokes.js`)
 Primary source is the byjc API; on failure or after 5 seconds the other public APIs are tried in random order; the whole search stops at 8 seconds. If all fail, the cached joke is shown unless it is already on screen, else a "Try again" button. Adding a source means updating `jokes.js`, its tests and, if it needs a host permission, `manifest.json` (the fallbacks currently need none because they send permissive CORS headers).
 
-`splitOneLiner` breaks on " - ", "? " and "! ", and also on the first ". " when the text starts with a question word (how, what, why, did, do, is, can, ...), so "question. answer" jokes keep a reveal step.
+`splitOneLiner` breaks on " - ", "? " and "! ", and also on the first ". " (not one that ends an abbreviation such as Mr. or Dr.) when the text starts with a question word (how, what, why, did, do, is, can, ...), so "question. answer" jokes keep a reveal step.
 
 ## Storage
 Everything is in `chrome.storage.local`: last joke (with a flag for whether the punchline was shown), date of the last daily popup, and `dailyPopupEnabled` (missing means off).
