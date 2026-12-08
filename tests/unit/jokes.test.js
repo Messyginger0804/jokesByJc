@@ -64,6 +64,42 @@ describe("splitOneLiner", () => {
     expect(splitOneLiner(joke)).toEqual({ setup, punchline });
   });
 
+  it.each([
+    [
+      "How do you make a water bed more bouncy. You use Spring Water",
+      "How do you make a water bed more bouncy.",
+      "You use Spring Water"
+    ],
+    ["why did the chicken cross the road. To get to the other side", "why did the chicken cross the road.", "To get to the other side"],
+    ["Did you hear about the pizza. It was too cheesy", "Did you hear about the pizza.", "It was too cheesy"]
+  ])("splits a question joke at its first '. ' (%j)", (joke, setup, punchline) => {
+    expect(splitOneLiner(joke)).toEqual({ setup, punchline });
+  });
+
+  it("does not split a question at an abbreviation's period", () => {
+    const joke = "Did Mr. Smith eat the whole pizza by himself";
+    expect(splitOneLiner(joke)).toEqual({ setup: joke, punchline: null });
+  });
+
+  it("skips abbreviations and splits a question at the next real '. '", () => {
+    expect(splitOneLiner("Why did Dr. Jones visit St. Louis. To see the arch")).toEqual({
+      setup: "Why did Dr. Jones visit St. Louis.",
+      punchline: "To see the arch"
+    });
+    expect(splitOneLiner("What did Mrs. Lee say to Prof. Kim. Nothing at all")).toEqual({
+      setup: "What did Mrs. Lee say to Prof. Kim.",
+      punchline: "Nothing at all"
+    });
+  });
+
+  it.each([
+    "The cat sat on the mat. It purred loudly all night.",
+    "Dog days are over. Cats rule the whole house now.",
+    "How do you do it all, they ask"
+  ])("does not split a non-question sentence on '. ' (%j)", (joke) => {
+    expect(splitOneLiner(joke)).toEqual({ setup: joke, punchline: null });
+  });
+
   it("keeps the joke whole when the break is at the start or too close to the end", () => {
     expect(splitOneLiner("? starts with a break")).toEqual({ setup: "? starts with a break", punchline: null });
     expect(splitOneLiner("Really long setup? Ok.")).toEqual({ setup: "Really long setup? Ok.", punchline: null });

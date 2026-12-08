@@ -57,13 +57,24 @@ async function runToEnd() {
   await vi.advanceTimersByTimeAsync(10_000);
 }
 
+// Each load() imports a fresh popup.js that adds document listeners; drop them after the test
+// so a stale module cannot react to a later test's keydown.
+let documentListeners = [];
+
 beforeEach(() => {
+  documentListeners = [];
+  const add = document.addEventListener.bind(document);
+  vi.spyOn(document, "addEventListener").mockImplementation((...args) => {
+    documentListeners.push(args);
+    add(...args);
+  });
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 
 afterEach(() => {
+  for (const [type, listener] of documentListeners) document.removeEventListener(type, listener);
   vi.useRealTimers();
   delete document.readyState;
 });
@@ -282,7 +293,7 @@ describe("joke flow", () => {
 
     button("joke-button").click();
     await runToEnd();
-    expect(text()).toBe(TWO_PART.punchline);
+    expect(text()).toBe(`${TWO_PART.setup} ${TWO_PART.punchline}`);
     expect(states().slice(-2)).toEqual(["setup", "punch"]);
     expect(chrome.storage.local.data.lastJoke.punchlineShown).toBe(true);
     expect(document.activeElement).toBe(button("joke-again-button"));
@@ -412,6 +423,86 @@ describe("joke flow", () => {
     expect(text()).toBe("Oops, the punchline got lost! Try another one.");
     expect(states().at(-1)).toBe("error");
     expect(buttons().map((b) => b.id)).toEqual(["joke-again-button"]);
+  });
+});
+
+describe("skip typing", () => {
+  const press = (target, key = "Enter") =>
+    target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+
+  async function startJoke() {
+    await load();
+    jokes.fetchJoke.mockResolvedValue(TWO_PART);
+    button("yes-button").click();
+    await vi.advanceTimersByTimeAsync(2010);
+  }
+
+  it("keeps the setup on screen while the punchline is typed after it", async () => {
+    await startJoke();
+    await runToEnd();
+    button("joke-button").click();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(text().startsWith(`${TWO_PART.setup} `)).toBe(true);
+    expect(text()).not.toBe(`${TWO_PART.setup} ${TWO_PART.punchline}`);
+    await runToEnd();
+    expect(text()).toBe(`${TWO_PART.setup} ${TWO_PART.punchline}`);
+  });
+
+  it("a click on the bubble finishes the setup at once and cues the punchline", async () => {
+    await startJoke();
+    expect(text()).not.toBe(TWO_PART.setup);
+    document.getElementById("joke-container").click();
+    expect(text()).toBe(TWO_PART.setup);
+    expect(busy()).toBe("false");
+    expect(states().slice(-2)).toEqual(["setup", "cue"]);
+    expect(button("joke-button")).not.toBeNull();
+    await runToEnd();
+    expect(states().filter((s) => s === "cue")).toHaveLength(1);
+  });
+
+  it("Enter outside a control finishes the punchline, keeping the setup", async () => {
+    await startJoke();
+    await runToEnd();
+    button("joke-button").click();
+    await vi.advanceTimersByTimeAsync(100);
+    press(document.body);
+    expect(text()).toBe(`${TWO_PART.setup} ${TWO_PART.punchline}`);
+    expect(states().slice(-1)).toEqual(["punch"]);
+    expect(button("joke-again-button")).not.toBeNull();
+  });
+
+  it("ignores a held (repeating) Enter so typing that just started is not skipped", async () => {
+    await startJoke();
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", repeat: true, bubbles: true }));
+    expect(text()).not.toBe(TWO_PART.setup);
+    expect(states()).not.toContain("cue");
+    press(document.body);
+    expect(text()).toBe(TWO_PART.setup);
+  });
+
+  it("does not skip the two second thinking beat", async () => {
+    await load();
+    jokes.fetchJoke.mockResolvedValue(TWO_PART);
+    button("yes-button").click();
+    await vi.advanceTimersByTimeAsync(300);
+    document.getElementById("joke-container").click();
+    expect(text()).toBe("Thinking of a good one...");
+    expect(states()).not.toContain("setup");
+    await vi.advanceTimersByTimeAsync(1700);
+    expect(states()).toContain("setup");
+  });
+
+  it("ignores Enter on a button, other keys and clicks when nothing is typing", async () => {
+    await startJoke();
+    press(button("no-button"));
+    press(document.body, "a");
+    expect(text()).not.toBe(TWO_PART.setup);
+    await runToEnd();
+    const before = states().length;
+    document.getElementById("joke-container").click();
+    press(document.body);
+    expect(text()).toBe(TWO_PART.setup);
+    expect(states()).toHaveLength(before);
   });
 });
 

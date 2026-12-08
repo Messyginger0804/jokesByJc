@@ -11,6 +11,8 @@ let currentJoke = null;
 let requestId = 0;
 // Handle of the active typewriter timer, so a new animation cancels the old one.
 let typingTimer = null;
+// Completes the running typewriter at once (click or Enter on the bubble); null when idle.
+let finishTyping = null;
 // The pending request's minimum "thinking" delay; a newer request clears it.
 let thinkingTimer = null;
 let endThinking = null;
@@ -107,6 +109,11 @@ function cancelTyping() {
     clearTimeout(typingTimer);
     typingTimer = null;
   }
+  finishTyping = null;
+}
+
+function skipTyping() {
+  if (finishTyping) finishTyping();
 }
 
 function setJokeText(text) {
@@ -124,24 +131,31 @@ const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
  * Types text into the joke element. Starting a new animation cancels any running one.
  * Respects prefers-reduced-motion and sets aria-busy so screen readers announce only the final text.
  * @param {string} text - The text to type out.
- * @param {function} [callback] - Called once typing finishes. Not called if the animation is
- *   cancelled, which is how a newer request supersedes an older one's follow-up step.
+ * @param {function} [callback] - Called once typing finishes (or is skipped by a click or Enter).
+ *   Not called if the animation is cancelled, which is how a newer request supersedes an older
+ *   one's follow-up step.
+ * @param {string} [prefix] - Text already on screen that stays; `text` is typed after it.
  */
-export function typeWriterEffect(text, callback) {
+export function typeWriterEffect(text, callback, prefix = "") {
   cancelTyping();
   const element = document.getElementById("joke");
   const container = document.getElementById("joke-container");
   if (!element) return;
 
   if (reducedMotionQuery.matches) {
-    setJokeText(text);
+    setJokeText(prefix + text);
     if (callback) callback();
     return;
   }
 
   if (container) container.setAttribute("aria-busy", "true");
-  element.textContent = "";
+  element.textContent = prefix;
   let i = 0;
+
+  finishTyping = () => {
+    setJokeText(prefix + text);
+    if (callback) callback();
+  };
 
   function typeNext() {
     if (i < text.length) {
@@ -150,6 +164,7 @@ export function typeWriterEffect(text, callback) {
       typingTimer = setTimeout(typeNext, TYPE_SPEED_MS);
     } else {
       typingTimer = null;
+      finishTyping = null;
       if (container) container.setAttribute("aria-busy", "false");
       if (callback) callback();
     }
@@ -236,6 +251,13 @@ export function initializePopup() {
     if (adLogo.complete && adLogo.naturalWidth === 0) showAdFallback();
   }
 
+  // Click on the bubble, or Enter outside a control, finishes the typing at once.
+  document.getElementById("joke-container").addEventListener("click", skipTyping);
+  document.addEventListener("keydown", (event) => {
+    const target = /** @type {Element} */ (event.target);
+    if (event.key === "Enter" && !event.repeat && !target.closest("button, a, input")) skipTyping();
+  });
+
   document.getElementById("yes-button").addEventListener("click", initializeJoke);
   document.getElementById("no-button").addEventListener("click", closePopup);
   document.getElementById("close-popup").addEventListener("click", closePopup);
@@ -305,10 +327,15 @@ export function revealPunchline() {
 
   cacheJoke(joke, true);
   playState("setup");
-  typeWriterEffect(joke.punchline, () => {
-    playState("punch");
-    showAnotherJokeButton();
-  });
+  // The setup stays on screen and the punchline is typed after it, as on reopen.
+  typeWriterEffect(
+    joke.punchline,
+    () => {
+      playState("punch");
+      showAnotherJokeButton();
+    },
+    `${joke.setup} `
+  );
 }
 
 function closePopup() {
