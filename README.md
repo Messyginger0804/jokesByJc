@@ -81,7 +81,7 @@ for npm and one for GitHub Actions. After an update, run `npm audit`; fix in-ran
 ## Packaging and releases
 
 CI uploads `jokesByJc-extension` (the zip) and the coverage report as artifacts on every run.
-To build locally, run `./build.sh` (or `npm run check:package`). The zip is not committed; `*.zip` is ignored.
+To build locally, run `./build.sh` (or `npm run check:package`). The zip is not committed; `*.zip` is ignored. Builds are reproducible: the same commit always gives the same zip bytes.
 
 ## Releasing
 
@@ -93,7 +93,7 @@ To build locally, run `./build.sh` (or `npm run check:package`). The zip is not 
    ```
 
 3. `.github/workflows/release.yml` runs the full CI checks, fails if the tag doesn't match the
-   manifest version, then publishes a GitHub release with `jokesByJc-vX.Y.zip` and its `.sha256`.
+   manifest version or isn't on `main`, then publishes a GitHub release with `jokesByJc-vX.Y.zip` and its `.sha256`.
 4. Download that zip and upload it to the Chrome Web Store developer dashboard (this step is manual).
    `store/SUBMISSION.md` has the listing text, permission justifications and the asset list.
 
