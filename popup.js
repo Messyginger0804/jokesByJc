@@ -93,7 +93,7 @@ function waitMinThinking() {
     clearTimeout(thinkingTimer);
     endThinking();
   }
-  return new Promise((resolve) => {
+  return new Promise(/** @param {(value?: void) => void} resolve */ (resolve) => {
     endThinking = resolve;
     thinkingTimer = setTimeout(() => {
       thinkingTimer = null;
@@ -182,7 +182,7 @@ function renderButton({ id, label, ariaLabel, className, onClick, focus = true }
 
 function setActionButtonsDisabled(disabled) {
   document.querySelectorAll(".button-container button").forEach((button) => {
-    if (button.id !== "no-button") button.disabled = disabled;
+    if (button.id !== "no-button") /** @type {HTMLButtonElement} */ (button).disabled = disabled;
   });
 }
 
@@ -223,12 +223,12 @@ export function initializePopup() {
   playState("intro");
 
   // Ad logo fallback (inline onerror handlers are blocked by the extension CSP).
-  const adLogo = document.querySelector(".ad-logo");
+  const adLogo = /** @type {HTMLImageElement | null} */ (document.querySelector(".ad-logo"));
   if (adLogo) {
     const showAdFallback = () => {
-      const lockup = adLogo.closest(".ad-lockup");
+      const lockup = /** @type {HTMLElement | null} */ (adLogo.closest(".ad-lockup"));
       if (lockup) lockup.hidden = true;
-      const fallback = document.querySelector(".ad-logo-tile .ad-fallback");
+      const fallback = /** @type {HTMLElement | null} */ (document.querySelector(".ad-logo-tile .ad-fallback"));
       if (fallback) fallback.hidden = false;
     };
     adLogo.addEventListener("error", showAdFallback);
@@ -245,7 +245,7 @@ export function initializePopup() {
 }
 
 async function initializeDailyToggle() {
-  const toggle = document.getElementById("daily-toggle");
+  const toggle = /** @type {HTMLInputElement} */ (document.getElementById("daily-toggle"));
   const stored = await storageGet(DAILY_POPUP_KEY);
   toggle.checked = stored[DAILY_POPUP_KEY] === true;
   toggle.addEventListener("change", () => storageSet({ [DAILY_POPUP_KEY]: toggle.checked }));

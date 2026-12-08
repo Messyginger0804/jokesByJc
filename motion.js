@@ -455,8 +455,9 @@ function init() {
   document.addEventListener("pointercancel", pressUp);
   document.addEventListener("pointerout", (event) => {
     // Release only when the pointer leaves the pressable itself, not when it moves between its children.
-    const target = event.target.closest && event.target.closest(PRESSABLE);
-    if (target && !target.contains(event.relatedTarget)) pressUp(event);
+    const eventTarget = /** @type {Element} */ (event.target);
+    const target = eventTarget.closest && eventTarget.closest(PRESSABLE);
+    if (target && !target.contains(/** @type {Node | null} */ (event.relatedTarget))) pressUp(event);
   });
   document.addEventListener("click", keyboardPress, true);
   document.addEventListener("pointermove", onPointerMove, { passive: true });
