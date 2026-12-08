@@ -254,7 +254,8 @@ export function initializePopup() {
   // Click on the bubble, or Enter outside a control, finishes the typing at once.
   document.getElementById("joke-container").addEventListener("click", skipTyping);
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && !event.target.closest("button, a, input")) skipTyping();
+    const target = /** @type {Element} */ (event.target);
+    if (event.key === "Enter" && !target.closest("button, a, input")) skipTyping();
   });
 
   document.getElementById("yes-button").addEventListener("click", initializeJoke);
