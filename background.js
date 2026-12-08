@@ -1,3 +1,5 @@
+import { DAILY_POPUP_KEY, LAST_POPUP_DATE_KEY, todayString } from "./storage-keys.js";
+
 // Optionally opens the joke popup in its own window once per calendar day.
 //
 // This is opt-in: nothing opens on its own unless the user turns on "daily joke"
@@ -8,12 +10,19 @@
 // The alarm is only created when missing (never reset on startup), and an extra
 // check runs shortly after the browser starts, so short browsing sessions still
 // get their daily joke.
+//
+// The window is skipped (and retried at the next tick) while the user is idle or locked,
+// or the focused window is fullscreen. A joke seen in the toolbar popup counts as today's:
+// the popup writes lastPopupDate too.
 
 export const ALARM_NAME = "dailyPopup";
 export const STARTUP_ALARM_NAME = "dailyPopupStartup";
-export const DAILY_POPUP_KEY = "dailyPopupEnabled";
 export const CHECK_PERIOD_MINUTES = 60;
 const STARTUP_DELAY_MINUTES = 1;
+// No keyboard or mouse input for this long counts as idle.
+const IDLE_SECONDS = 300;
+// The popup starts at the intro in this mode instead of restoring the cached joke.
+const DAILY_WINDOW_URL = "popup.html?daily=1";
 
 const POPUP_WIDTH = 500;
 const POPUP_HEIGHT = 600;
@@ -88,15 +97,17 @@ export function checkAndShowPopup() {
 
 export async function showPopupIfOwed() {
   if (!(await isDailyPopupEnabled())) return;
-  const today = new Date().toDateString();
-  const { lastPopupDate } = await chrome.storage.local.get("lastPopupDate");
+  const today = todayString();
+  const { [LAST_POPUP_DATE_KEY]: lastPopupDate } = await chrome.storage.local.get(LAST_POPUP_DATE_KEY);
   if (lastPopupDate === today) return;
+  // Nothing is recorded when skipping, so the next tick tries again.
+  if (!(await userCanBeInterrupted())) return;
 
   // Record first so an overlapping check skips it.
-  await chrome.storage.local.set({ lastPopupDate: today });
+  await chrome.storage.local.set({ [LAST_POPUP_DATE_KEY]: today });
   try {
     await chrome.windows.create({
-      url: "popup.html",
+      url: DAILY_WINDOW_URL,
       type: "popup",
       width: POPUP_WIDTH,
       height: POPUP_HEIGHT,
@@ -105,10 +116,22 @@ export async function showPopupIfOwed() {
   } catch (error) {
     // Couldn't open a window; let the next check retry today.
     if (lastPopupDate === undefined) {
-      await chrome.storage.local.remove("lastPopupDate");
+      await chrome.storage.local.remove(LAST_POPUP_DATE_KEY);
     } else {
-      await chrome.storage.local.set({ lastPopupDate });
+      await chrome.storage.local.set({ [LAST_POPUP_DATE_KEY]: lastPopupDate });
     }
     throw error;
+  }
+}
+
+// False while the user is away or locked out, or the focused window is fullscreen.
+async function userCanBeInterrupted() {
+  if ((await chrome.idle.queryState(IDLE_SECONDS)) !== "active") return false;
+  try {
+    const focused = await chrome.windows.getLastFocused();
+    return focused.state !== "fullscreen";
+  } catch {
+    // No window to inspect (for example just after the browser starts).
+    return true;
   }
 }

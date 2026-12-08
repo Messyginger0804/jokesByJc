@@ -13,6 +13,6 @@
     "strictNullChecks": false,
     "skipLibCheck": true
   },
-  "include": ["background.js", "popup.js", "jokes.js", "motion.js"],
+  "include": ["background.js", "storage-keys.js", "popup.js", "jokes.js", "motion.js"],
   "exclude": ["node_modules", "vendor", "dist", "coverage", "tests", "scripts", "store"]
 }

@@ -175,7 +175,7 @@ describe("onAlarm", () => {
     await chrome.alarms.onAlarm.dispatch({ name });
     await flush();
     expect(chrome.windows.create).toHaveBeenCalledWith({
-      url: "popup.html",
+      url: "popup.html?daily=1",
       type: "popup",
       width: 500,
       height: 600,
@@ -234,6 +234,47 @@ describe("showPopupIfOwed", () => {
     await expect(bg.showPopupIfOwed()).rejects.toThrow();
     expect("lastPopupDate" in chrome.storage.local.data).toBe(false);
     expect(chrome.storage.local.remove).toHaveBeenCalledWith("lastPopupDate");
+  });
+});
+
+describe("showPopupIfOwed: user state", () => {
+  it.each(["idle", "locked"])("skips while the user is %s and leaves today unrecorded", async (state) => {
+    const bg = await load({ store: ON });
+    chrome.idle.queryState.mockResolvedValue(state);
+    await bg.showPopupIfOwed();
+    expect(chrome.windows.create).not.toHaveBeenCalled();
+    expect("lastPopupDate" in chrome.storage.local.data).toBe(false);
+
+    // The next tick retries once the user is back.
+    chrome.idle.queryState.mockResolvedValue("active");
+    await bg.showPopupIfOwed();
+    expect(chrome.windows.create).toHaveBeenCalledTimes(1);
+    expect(chrome.storage.local.data.lastPopupDate).toBe(new Date().toDateString());
+  });
+
+  it("skips while the focused window is fullscreen and leaves today unrecorded", async () => {
+    const bg = await load({ store: ON });
+    chrome.windows.getLastFocused.mockResolvedValue({ id: 5, state: "fullscreen" });
+    await bg.showPopupIfOwed();
+    expect(chrome.windows.create).not.toHaveBeenCalled();
+    expect("lastPopupDate" in chrome.storage.local.data).toBe(false);
+
+    chrome.windows.getLastFocused.mockResolvedValue({ id: 5, state: "normal" });
+    await bg.showPopupIfOwed();
+    expect(chrome.windows.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("still opens when there is no focused window to inspect", async () => {
+    const bg = await load({ store: ON });
+    chrome.windows.getLastFocused.mockRejectedValue(new Error("No last-focused window"));
+    await bg.showPopupIfOwed();
+    expect(chrome.windows.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not ask about user state when today's popup is already shown", async () => {
+    const bg = await load({ store: { ...ON, lastPopupDate: new Date().toDateString() } });
+    await bg.showPopupIfOwed();
+    expect(chrome.idle.queryState).not.toHaveBeenCalled();
   });
 });
 

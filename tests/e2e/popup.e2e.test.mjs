@@ -25,7 +25,7 @@ function assertClean(log, { allowNetworkErrors = false } = {}) {
   assert.deepEqual(errors, [], "no console or page errors");
 }
 
-const isPopupWindow = (target) => target.type() === "page" && target.url().endsWith("/popup.html");
+const isPopupWindow = (target) => target.type() === "page" && target.url().endsWith("/popup.html?daily=1");
 
 // onInstalled may still be running right after the worker starts; wait for its alarm.
 function waitForAlarm(worker, name) {
@@ -138,7 +138,7 @@ describe("joke flow", () => {
 
   it("restores an unrevealed cached joke with the punchline button", () =>
     withExtension(async (ext) => {
-      await seedStorage(ext, { lastJoke: { ...TWO_PART, punchlineShown: false, timestamp: 1 } });
+      await seedStorage(ext, { lastJoke: { ...TWO_PART, punchlineShown: false, timestamp: Date.now() } });
       const { page, log } = await openPopup(ext);
       await waitForButton(page, "joke-button");
       assert.equal(await jokeText(page), TWO_PART.setup);
@@ -151,7 +151,7 @@ describe("joke flow", () => {
 
   it("restores a revealed cached joke with its setup and punchline", () =>
     withExtension(async (ext) => {
-      await seedStorage(ext, { lastJoke: { ...TWO_PART, punchlineShown: true, timestamp: 1 } });
+      await seedStorage(ext, { lastJoke: { ...TWO_PART, punchlineShown: true, timestamp: Date.now() } });
       const { page, log } = await openPopup(ext);
       await waitForButton(page, "joke-again-button");
       assert.equal(await jokeText(page), `${TWO_PART.setup} ${TWO_PART.punchline}`);
@@ -205,7 +205,7 @@ describe("all sources failing", () => {
   it("does not repeat the joke on screen when asking for another one offline", () =>
     withExtension(async (ext) => {
       // The cached joke is the one on screen, so it must not come back as "another" joke.
-      await seedStorage(ext, { lastJoke: { ...TWO_PART, punchlineShown: true, timestamp: 1 } });
+      await seedStorage(ext, { lastJoke: { ...TWO_PART, punchlineShown: true, timestamp: Date.now() } });
       const { page, log } = await openPopup(ext, { route: () => "fail" });
       await waitForButton(page, "joke-again-button");
       await click(page, "joke-again-button");

@@ -68,8 +68,12 @@ export function createChrome({ store = {}, alarms = {} } = {}) {
       }),
       clear: vi.fn(async (name) => alarmMap.delete(name))
     },
+    idle: {
+      queryState: vi.fn(async () => "active")
+    },
     windows: {
-      create: vi.fn(async (options) => ({ id: 1, ...options }))
+      create: vi.fn(async (options) => ({ id: 1, ...options })),
+      getLastFocused: vi.fn(async () => ({ id: 1, state: "normal" }))
     }
   };
   return chrome;
