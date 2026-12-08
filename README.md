@@ -50,6 +50,8 @@ see `vendor/README.md` for versions and the command used to rebuild them.
 
 The fallback APIs send `Access-Control-Allow-Origin: *`, so they don't need host permissions.
 
+Requires Chrome 116 or newer (`minimum_chrome_version` in the manifest), because `jokes.js` uses `AbortSignal.any`. This is not a permission and shows no install warning.
+
 ## Development
 
 The extension itself has no build step. Node 22.12+ is only needed for the dev tooling

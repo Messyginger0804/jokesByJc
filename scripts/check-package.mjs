@@ -38,6 +38,13 @@ if (packagedManifest.version !== sourceManifest.version) {
   fail(`manifest version mismatch: zip ${packagedManifest.version}, source ${sourceManifest.version}`);
 }
 if (!/^\d+(\.\d+){0,3}$/.test(packagedManifest.version)) fail(`invalid manifest version: ${packagedManifest.version}`);
+// jokes.js calls AbortSignal.any, which needs Chrome 116; without the key older Chrome installs the
+// extension and then fails every joke source with a TypeError.
+const MIN_CHROME_REQUIRED = 116;
+const minChrome = Number.parseInt(packagedManifest.minimum_chrome_version, 10);
+if (!(minChrome >= MIN_CHROME_REQUIRED)) {
+  fail(`manifest minimum_chrome_version is ${JSON.stringify(packagedManifest.minimum_chrome_version)}, needs at least ${MIN_CHROME_REQUIRED} (AbortSignal.any)`);
+}
 const readme = readFileSync("README.md", "utf8");
 const readmeVersion = readme.match(/## Version\s+(\S+)/)?.[1];
 if (readmeVersion !== sourceManifest.version) fail(`README version ${readmeVersion} does not match manifest ${sourceManifest.version}`);
