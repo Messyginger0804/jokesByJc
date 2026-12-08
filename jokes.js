@@ -34,14 +34,19 @@ export const fallbackApis = [
   }
 ];
 
+// A joke that opens with one of these is a question, so "question. answer" also breaks at ". ".
+const QUESTION_START = /^(how|what|why|when|where|who|whom|whose|which|did|do|does|is|are|was|were|can|could|will|would|should)\b/i;
+
 /**
  * Splits a single-line joke into setup/punchline at a natural break.
  * Returns the whole joke as the setup (no punchline) when there is no break.
  */
 export function splitOneLiner(joke) {
   if (typeof joke !== "string") return null;
-  // "?" and "!" stay on the setup; a " - " separator is dropped.
-  for (const [pattern, keep] of [[" - ", ""], ["? ", "?"], ["! ", "!"]]) {
+  // "?", "!" and a question's "." stay on the setup; a " - " separator is dropped.
+  const breaks = [[" - ", ""], ["? ", "?"], ["! ", "!"]];
+  if (QUESTION_START.test(joke)) breaks.push([". ", "."]);
+  for (const [pattern, keep] of breaks) {
     const index = joke.indexOf(pattern);
     if (index > 0 && index < joke.length - 5) {
       return {

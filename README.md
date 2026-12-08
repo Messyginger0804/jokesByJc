@@ -4,8 +4,8 @@ A Chrome extension (Manifest V3) where an animated character tells you a joke.
 
 ## Features
 
-- **Interactive joke delivery** - Click "Yes" to hear a joke; the setup and punchline are revealed separately
-- **Typewriter effect** - Text is typed out (shown instantly if you prefer reduced motion)
+- **Interactive joke delivery** - Click "Yes" to hear a joke; the setup comes first and the punchline button reveals the rest, typed after the setup so both stay on screen. Question jokes from icanhazdadjoke ("How do you ... bouncy. You use ...") are split at the first period so the answer is not given away
+- **Typewriter effect** - Text is typed out (shown instantly if you prefer reduced motion); click the speech bubble, or press Enter, to finish typing at once (the short "thinking" pause stays)
 - **Animated avatar** - JC springs in, hops when you say yes, points at the punchline button,
   laughs (with a confetti burst) at the punchline and settles into a cool pose; the card tilts
   slightly toward the pointer

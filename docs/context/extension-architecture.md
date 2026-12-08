@@ -4,7 +4,7 @@ Chrome Manifest V3 extension, vanilla ES modules, no build step for the extensio
 
 ## Files and entry points
 - `manifest.json`: declares the service worker (`background.js`), the popup (`popup.html`), permissions (`alarms`, `storage`, the byjc API host) and the version.
-- `popup.html` + `popup.js`: UI and flow (intro, setup typed out, punchline button, "another"). Owns the joke cache and the daily-joke checkbox.
+- `popup.html` + `popup.js`: UI and flow (intro, setup typed out, punchline button, "another"). Owns the joke cache and the daily-joke checkbox. The punchline is typed after the setup (`typeWriterEffect(text, callback, prefix)`), so both stay visible, as in `loadCachedJoke`. A click on `#joke-container` or Enter outside a button/link/input calls `finishTyping`, which completes the running typewriter and runs its callback; the 2 s minimum thinking wait is not skippable.
 - `jokes.js`: joke sources, response parsing and validation, and the timed fetch chain. Also imported by `scripts/check-apis.mjs`, so keep it free of `chrome.*` use.
 - `motion.js`: all animation, driven by named states via `playState(...)`. Honours reduced motion.
 - `background.js`: service worker. Only while `dailyPopupEnabled` is true in `chrome.storage.local` does it keep an hourly `chrome.alarms` check and open the popup in its own window once per day. Turning the setting off clears the alarms; an update from an older version also clears them (the daily joke became opt-in in 4.4).
@@ -13,6 +13,8 @@ Chrome Manifest V3 extension, vanilla ES modules, no build step for the extensio
 
 ## Joke fetch behaviour (`jokes.js`)
 Primary source is the byjc API; on failure or after 5 seconds the other public APIs are tried in random order; the whole search stops at 8 seconds. If all fail, the cached joke is shown unless it is already on screen, else a "Try again" button. Adding a source means updating `jokes.js`, its tests and, if it needs a host permission, `manifest.json` (the fallbacks currently need none because they send permissive CORS headers).
+
+`splitOneLiner` breaks on " - ", "? " and "! ", and also on the first ". " when the text starts with a question word (how, what, why, did, do, is, can, ...), so "question. answer" jokes keep a reveal step.
 
 ## Storage
 Everything is in `chrome.storage.local`: last joke (with a flag for whether the punchline was shown), date of the last daily popup, and `dailyPopupEnabled` (missing means off).

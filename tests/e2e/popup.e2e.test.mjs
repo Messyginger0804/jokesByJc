@@ -124,7 +124,10 @@ describe("joke flow", () => {
 
       await click(page, "joke-button");
       await waitForButton(page, "joke-again-button");
-      assert.equal(await jokeText(page), bodies["www.byjc.dev"](log.requests.length).punchline);
+      {
+        const joke = bodies["www.byjc.dev"](log.requests.length);
+        assert.equal(await jokeText(page), `${joke.setup} ${joke.punchline}`);
+      }
 
       await click(page, "joke-again-button");
       await waitForButton(page, "joke-button");
@@ -141,7 +144,7 @@ describe("joke flow", () => {
       assert.equal(await jokeText(page), TWO_PART.setup);
       await click(page, "joke-button");
       await waitForButton(page, "joke-again-button");
-      assert.equal(await jokeText(page), TWO_PART.punchline);
+      assert.equal(await jokeText(page), `${TWO_PART.setup} ${TWO_PART.punchline}`);
       assert.deepEqual(log.requests, []);
       assertClean(log);
     }));
@@ -222,7 +225,10 @@ describe("reduced motion", () => {
       await waitForButton(page, "joke-button");
       await click(page, "joke-button");
       await waitForButton(page, "joke-again-button");
-      assert.equal(await jokeText(page), bodies["www.byjc.dev"](log.requests.length).punchline);
+      {
+        const joke = bodies["www.byjc.dev"](log.requests.length);
+        assert.equal(await jokeText(page), `${joke.setup} ${joke.punchline}`);
+      }
       // Right after the punch (when the full-motion build would be animating), nothing that runs
       // may move anything; then wait for every fade to settle rather than sleeping.
       const transformAnimations = await page.evaluate(
