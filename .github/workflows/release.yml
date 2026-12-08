@@ -75,6 +75,10 @@ jobs:
           if gh release view "$TAG" > /dev/null 2>&1; then
             # Re-run after a partial failure: replace the assets on the existing release.
             gh release upload "$TAG" "$ZIP" "$ZIP.sha256" --clobber
+            # A failed earlier run can leave a draft (gh create uploads assets into a draft); publish it.
+            if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = "true" ]; then
+              gh release edit "$TAG" --draft=false
+            fi
           else
             printf 'Chrome extension package for %s. Verify the download with the attached `.sha256` file (`sha256sum -c %s.sha256`).\n' "$TAG" "$ZIP" > notes-header.md
             gh release create "$TAG" "$ZIP" "$ZIP.sha256" \

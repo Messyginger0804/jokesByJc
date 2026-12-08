@@ -3,7 +3,7 @@
 # Allowlist of runtime files only: no .git, node_modules, tests, scripts, docs or editor settings.
 # The zip is reproducible: the same commit gives the same bytes. Files are staged in a temp
 # dir with fixed mtimes and modes, listed in sorted order, and zipped with no extra attributes.
-# SOURCE_DATE_EPOCH overrides the timestamp (default: the last commit time).
+# SOURCE_DATE_EPOCH overrides the timestamp (default: the last commit time, or 1980-01-01 without git).
 # npm run check:package verifies the result.
 set -eu
 # zip stores DOS timestamps in local time; pin the zone so the bytes do not depend on the machine.
@@ -11,7 +11,8 @@ export TZ=UTC
 cd "$(dirname "$0")"
 
 OUT="jokesByJc-extension.zip"
-EPOCH="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct)}"
+# Without git metadata (a downloaded source archive) fall back to 1980-01-01, the zip epoch.
+EPOCH="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct 2>/dev/null || echo 315532800)}"
 ROOT="$PWD"
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
