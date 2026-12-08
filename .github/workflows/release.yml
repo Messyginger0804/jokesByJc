@@ -18,6 +18,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0  # full history so the main-ancestry check below can run
       - name: Tag must be vX.Y[.Z] and equal manifest.json version
         env:
           TAG: ${{ github.ref_name }}
@@ -32,6 +34,12 @@ jobs:
           MANIFEST=$(node -p 'require("./manifest.json").version')
           if [ "v$MANIFEST" != "$TAG" ]; then
             echo "::error::Tag $TAG does not match manifest.json version $MANIFEST"; exit 1
+          fi
+      - name: Tagged commit must be on main
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Tagged commit $GITHUB_SHA is not reachable from main"; exit 1
           fi
 
   ci:
@@ -51,6 +59,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # build.sh is reproducible (fixed mtimes, sorted entries), so this rebuild is
+      # byte-identical to the zip CI built and tested for the same commit.
       - name: Build the package
         run: ./build.sh
       - name: Name the zip and compute its checksum
@@ -59,12 +69,17 @@ jobs:
           mv jokesByJc-extension.zip "$ZIP"
           sha256sum "$ZIP" > "$ZIP.sha256"
           cat "$ZIP.sha256"
-      - name: Create the GitHub release
+      - name: Create or update the GitHub release
         run: |
           ZIP="jokesByJc-${TAG}.zip"
-          printf 'Chrome extension package for %s. Verify the download with the attached `.sha256` file (`sha256sum -c %s.sha256`).\n' "$TAG" "$ZIP" > notes-header.md
-          gh release create "$TAG" "$ZIP" "$ZIP.sha256" \
-            --verify-tag \
-            --title "$TAG" \
-            --generate-notes \
-            --notes-file notes-header.md
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            # Re-run after a partial failure: replace the assets on the existing release.
+            gh release upload "$TAG" "$ZIP" "$ZIP.sha256" --clobber
+          else
+            printf 'Chrome extension package for %s. Verify the download with the attached `.sha256` file (`sha256sum -c %s.sha256`).\n' "$TAG" "$ZIP" > notes-header.md
+            gh release create "$TAG" "$ZIP" "$ZIP.sha256" \
+              --verify-tag \
+              --title "$TAG" \
+              --generate-notes \
+              --notes-file notes-header.md
+          fi
