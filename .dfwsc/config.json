@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "verification": {
+    "commands": ["npm run lint", "npm run coverage", "npm run build"]
+  },
+  "review": {
+    "highRiskPaths": [
+      "**/auth/**",
+      "**/billing/**",
+      "**/payments/**",
+      "**/migrations/**"
+    ]
+  },
+  "safety": {
+    "requireVerificationBeforePush": true,
+    "secrets": {
+      "enabled": true
+    },
+    "pr": {
+      "enabled": true
+    },
+    "completion": {
+      "enabled": true,
+      "hosts": ["claude"]
+    }
+  }
+}

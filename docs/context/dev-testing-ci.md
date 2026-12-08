@@ -15,3 +15,6 @@ Runs lint, unit tests with coverage, the package check and the E2E suite (source
 
 ## Dependency note
 `package.json` overrides `minimatch` because eslint 10 asks for a range with a known advisory (dev-only). Do not run `npm audit fix --force`; it downgrades eslint. See the README for when to drop the override.
+
+## DFWSC stack (`.dfwsc/`)
+The repo carries the dfwsc-stack agent tooling: `.dfwsc/`, `.claude/`, `.opencode/`, `.codex/`, `.agents/` and `opencode.json`. These files are installer-owned: update them by re-running `dfwsc-stack init`, not by hand. `.dfwsc/config.json` is project-owned and lists the checks `dfwsc-stack verify` runs: `npm run lint`, `npm run coverage` and `npm run build`. ESLint ignores the five stack directories (`eslint.config.js`), and `build.sh` packages from an allowlist, so none of it ships in the extension zip. With `safety.requireVerificationBeforePush` on, a push or a new PR from an agent session is blocked until `dfwsc-stack verify` has passed on the current clean commit.

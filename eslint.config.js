@@ -3,7 +3,7 @@ import globals from "globals";
 
 export default [
   {
-    ignores: ["node_modules/", "coverage/", "dist/", "vendor/", "*.zip"]
+    ignores: ["node_modules/", "coverage/", "dist/", "vendor/", ".dfwsc/", ".opencode/", ".claude/", ".codex/", ".agents/", "*.zip"]
   },
   js.configs.recommended,
   {
