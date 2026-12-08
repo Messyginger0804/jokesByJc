@@ -10,7 +10,7 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       // Shipped first-party code only. vendor/ is third-party, pre-built and not tested here.
-      include: ["background.js", "popup.js", "motion.js", "jokes.js"],
+      include: ["background.js", "storage-keys.js", "popup.js", "motion.js", "jokes.js"],
       reporter: ["text", "html", "json-summary", "lcov"],
       reportsDirectory: "coverage",
       thresholds: {

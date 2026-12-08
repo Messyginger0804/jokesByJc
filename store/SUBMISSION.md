@@ -11,7 +11,7 @@ Store Developer Dashboard; nothing here is automated.
   (the zip is built by the release workflow, so its sha256 is only known after the tag runs;
   verify with `sha256sum -c jokesByJc-v4.4.zip.sha256` after downloading both files)
 - Upload the release zip as-is. Don't rebuild it locally or zip the repo folder.
-- Manifest: version 4.4, manifest_version 3, permissions `alarms`, `storage`, host permission
+- Manifest: version 4.4, manifest_version 3, permissions `alarms`, `idle`, `storage`, host permission
   `https://www.byjc.dev/*`. No content scripts, no remote code, `web_accessible_resources` empty.
 - Each later upload needs a higher `version` than the one published (bump it in a PR, then tag).
 
@@ -75,6 +75,10 @@ user opens the toolbar popup, and, only if the user turns it on, once a day in a
   an hourly background check so the extension can open one joke window per day. When the setting
   is off, no alarm is created, and any existing one is cleared. There is no other background
   activity."
+- `idle`: "Used only when the user turns on the optional daily joke. Before opening the daily joke
+  window, the extension asks whether the user is active, and skips the window while they are idle
+  or the screen is locked, so it does not open while nobody is there. No idle data is stored or
+  sent anywhere."
 - `storage`: "Stores, locally on the device, the user's daily joke on/off setting, the date of the last
   daily popup and the most recent joke, so the popup shows only once a day (if enabled) and can
   show the last joke again when reopened. Nothing is synced or sent anywhere."
@@ -132,7 +136,7 @@ Questions: contact the developer through www.byjc.dev.
 5. **Store listing** tab: paste the detailed description, choose category and language, upload
    the 128 icon, the four screenshots in order (01 to 04), the small promo tile and, optionally,
    the marquee. Optional fields: homepage URL `https://www.byjc.dev`, support URL (ask JC).
-6. **Privacy practices** tab: single purpose, the three permission justifications, remote code
+6. **Privacy practices** tab: single purpose, the four permission justifications, remote code
    "No", data usage answers and certifications above, privacy policy URL (empty or the published
    page).
 7. **Distribution** tab: visibility Public (or Unlisted for a soft launch, ask JC), all regions

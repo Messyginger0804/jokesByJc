@@ -20,6 +20,7 @@ trap 'rm -rf "$STAGE"' EXIT
 for p in \
   manifest.json \
   background.js \
+  storage-keys.js \
   popup.html \
   popup.js \
   jokes.js \

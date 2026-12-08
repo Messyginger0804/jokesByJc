@@ -3,7 +3,7 @@
   "name": "Jokes By JC",
   "description": "A fun extension where a character tells a joke.",
   "version": "4.4",
-  "permissions": ["alarms", "storage"],
+  "permissions": ["alarms", "idle", "storage"],
   "host_permissions": ["https://www.byjc.dev/*"],
   "background": {
     "service_worker": "background.js",

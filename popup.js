@@ -1,8 +1,7 @@
 import { playState, buttonIn } from "./motion.js";
 import { fetchJoke, normalizeJoke } from "./jokes.js";
+import { DAILY_POPUP_KEY, LAST_POPUP_DATE_KEY, LAST_JOKE_KEY, todayString } from "./storage-keys.js";
 
-// Same key background.js reads; absent or anything but true means the daily window is off.
-const DAILY_POPUP_KEY = "dailyPopupEnabled";
 const MIN_THINKING_MS = 2000;
 const TYPE_SPEED_MS = 50;
 
@@ -35,16 +34,28 @@ export function storageGet(key) {
   });
 }
 
+// Resolves true when the write succeeded, false when it failed (the failure is logged).
 export function storageSet(items) {
-  try {
-    chrome.storage.local.set(items, () => {
-      if (chrome.runtime.lastError) {
-        console.error("Storage write failed:", chrome.runtime.lastError.message);
-      }
-    });
-  } catch (error) {
-    console.error("Storage write failed:", error);
-  }
+  return new Promise((resolve) => {
+    try {
+      chrome.storage.local.set(items, () => {
+        if (chrome.runtime.lastError) {
+          console.error("Storage write failed:", chrome.runtime.lastError.message);
+          resolve(false);
+        } else {
+          resolve(true);
+        }
+      });
+    } catch (error) {
+      console.error("Storage write failed:", error);
+      resolve(false);
+    }
+  });
+}
+
+// The daily window (opened by background.js) starts fresh instead of restoring the cached joke.
+function isDailyWindow() {
+  return new URLSearchParams(window.location.search).get("daily") === "1";
 }
 
 /**
@@ -52,7 +63,7 @@ export function storageSet(items) {
  */
 export function cacheJoke(joke, punchlineShown = false) {
   storageSet({
-    lastJoke: {
+    [LAST_JOKE_KEY]: {
       setup: joke.setup,
       punchline: joke.punchline,
       isOneLiner: joke.isOneLiner,
@@ -64,13 +75,14 @@ export function cacheJoke(joke, punchlineShown = false) {
 
 /**
  * Restores the cached joke on popup open, unless the user has already asked for a new one.
+ * A joke cached on an earlier day (or with no timestamp, an older cache format) is not restored.
  */
 export async function loadCachedJoke() {
   const startedAt = requestId;
-  const { lastJoke } = await storageGet("lastJoke");
+  const { [LAST_JOKE_KEY]: lastJoke } = await storageGet(LAST_JOKE_KEY);
   if (startedAt !== requestId) return;
   const joke = normalizeJoke(lastJoke);
-  if (!joke) return;
+  if (!joke || !isFromToday(lastJoke.timestamp)) return;
 
   currentJoke = joke;
   // Undefined punchlineShown (older cache format) is treated as already shown.
@@ -84,6 +96,10 @@ export async function loadCachedJoke() {
     playState("restore", { pose: "coolguy" });
     showAnotherJokeButton({ focus: false });
   }
+}
+
+function isFromToday(timestamp) {
+  return typeof timestamp === "number" && todayString(timestamp) === todayString();
 }
 
 /**
@@ -263,14 +279,47 @@ export function initializePopup() {
   document.getElementById("close-popup").addEventListener("click", closePopup);
 
   initializeDailyToggle();
-  loadCachedJoke();
+  if (!isDailyWindow()) loadCachedJoke();
 }
 
 async function initializeDailyToggle() {
   const toggle = /** @type {HTMLInputElement} */ (document.getElementById("daily-toggle"));
+  const status = document.getElementById("daily-status");
+  // The last value known to be stored; a failed save goes back to it.
+  let saved = false;
+
+  // The listener goes on before the read, and the box stays disabled until the read resolves,
+  // so an early click cannot be lost or overwritten by the stored value.
+  toggle.disabled = true;
+  toggle.addEventListener("change", async () => {
+    const wanted = toggle.checked;
+    // One change at a time: a second click during the write or the status lookup cannot
+    // race it and leave a message that disagrees with what is stored.
+    toggle.disabled = true;
+    if (await storageSet({ [DAILY_POPUP_KEY]: wanted })) {
+      saved = wanted;
+      status.textContent = wanted ? await dailyOnMessage() : "Daily joke off";
+    } else {
+      toggle.checked = saved;
+      status.textContent = "Could not save that. Please try again.";
+    }
+    toggle.disabled = false;
+    // Disabling dropped keyboard focus; put it back.
+    toggle.focus();
+  });
+
   const stored = await storageGet(DAILY_POPUP_KEY);
-  toggle.checked = stored[DAILY_POPUP_KEY] === true;
-  toggle.addEventListener("change", () => storageSet({ [DAILY_POPUP_KEY]: toggle.checked }));
+  saved = stored[DAILY_POPUP_KEY] === true;
+  toggle.checked = saved;
+  toggle.disabled = false;
+}
+
+// The first window comes at the next hourly check, unless a joke was already shown today.
+async function dailyOnMessage() {
+  const stored = await storageGet(LAST_POPUP_DATE_KEY);
+  return stored[LAST_POPUP_DATE_KEY] === todayString()
+    ? "Daily joke on: today's joke is already done, the next one arrives tomorrow"
+    : "Daily joke on: the first one arrives within the hour";
 }
 
 export async function initializeJoke() {
@@ -289,7 +338,7 @@ export async function initializeJoke() {
     cacheJoke(joke);
   } else {
     // Every source failed: fall back to the last cached joke, unless it is the one on screen.
-    const { lastJoke } = await storageGet("lastJoke");
+    const { [LAST_JOKE_KEY]: lastJoke } = await storageGet(LAST_JOKE_KEY);
     if (myRequest !== requestId) return;
     joke = normalizeJoke(lastJoke);
     if (joke && joke.setup === previousSetup) joke = null;
@@ -303,6 +352,8 @@ export async function initializeJoke() {
   }
 
   currentJoke = joke;
+  // A joke shown here counts as today's daily joke, so the daily window will not repeat it.
+  storageSet({ [LAST_POPUP_DATE_KEY]: todayString() });
   playState("setup");
   typeWriterEffect(joke.setup, () => {
     if (joke.isOneLiner) {

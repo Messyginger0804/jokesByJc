@@ -251,6 +251,14 @@ body {
     accent-color: var(--accent-blue);
 }
 
+/* Live region for the toggle; keeps its height so the layout does not jump. */
+.daily-status {
+    margin: 6px 0 0;
+    min-height: 1.3em;
+    font-size: 13px;
+    color: var(--text-muted);
+}
+
 /* General Button Styles */
 .button {
     flex: 1;

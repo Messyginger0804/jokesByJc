@@ -11,8 +11,8 @@ A Chrome extension (Manifest V3) where an animated character tells you a joke.
   slightly toward the pointer
 - **Reduced motion** - With "reduce motion" turned on in the OS, every animation becomes a short
   fade or an instant change, and confetti and tilt are off (changes apply live)
-- **Daily joke (optional, off by default)** - Tick "Show me a joke once a day" in the popup and a small joke window opens once per day. Nothing opens on its own until you do
-- **Remembers your last joke** - Reopening the popup shows the last joke right away: the setup with
+- **Daily joke (optional, off by default)** - Tick "Show me a joke once a day" in the popup and a small joke window opens once per day, starting fresh at the intro. A joke you already saw in the toolbar popup today counts as the day's joke. The window is skipped, and tried again at the next hourly check, while you are idle or locked or the focused window is fullscreen. Nothing opens on its own until you tick the box. The box confirms the change (or reports a failed save) under it
+- **Remembers your last joke** - Reopening the popup on the same day shows the last joke right away: the setup with
   the punchline button if you had not revealed it yet, otherwise the setup and punchline together
 - **Links** - Footer links to [dfwsc.com](https://dfwsc.com) and [www.byjc.dev](https://www.byjc.dev)
 
@@ -35,15 +35,16 @@ see `vendor/README.md` for versions and the command used to rebuild them.
   [JokeAPI](https://v2.jokeapi.dev) and [icanhazdadjoke](https://icanhazdadjoke.com)
 - The whole search stops after 8 seconds, so "Thinking..." never waits out every timeout in turn
 - If every source fails, the last cached joke is shown (unless it is the one already on screen); otherwise a "Try again" button appears
-- The last joke is stored in `chrome.storage.local`
+- The last joke is stored in `chrome.storage.local` with a timestamp; a joke from an earlier day (or an older record without one) is not restored
 - The daily joke setting is `dailyPopupEnabled` in `chrome.storage.local`; a missing value means off
 - Only while it is on, `background.js` runs an hourly `chrome.alarms` check (plus one shortly after
-  the browser starts) and opens `popup.html` in its own window if today's joke hasn't been shown yet;
-  turning it off clears the alarms
+  the browser starts) and opens `popup.html?daily=1` in its own window if today's joke hasn't been shown yet and the
+  user is active and not in a fullscreen window; turning it off clears the alarms
 
 ## Permissions
 
 - `alarms` - schedule the daily joke check, only when the user turns the daily joke on
+- `idle` - check whether the user is active before the daily joke window opens, so it does not appear while they are away (no install warning)
 - `storage` - remember the last joke, the date of the last daily popup and the daily joke setting
 - `https://www.byjc.dev/*` - fetch jokes from the byjc API
 
@@ -106,6 +107,7 @@ scripts that generate them and the icons. None of it ships in the extension zip;
 ## Code layout
 
 - `background.js` - service worker (ES module): hourly `chrome.alarms` check (only when the daily joke is turned on) that opens the daily popup window
+- `storage-keys.js` - storage key names and the date helper shared by `popup.js` and `background.js` (no `chrome` calls)
 - `popup.js` - caching, the typewriter and the button flow; calls named animation states
 - `jokes.js` - joke sources, response parsing, validation and the fetch chain (shared with `scripts/check-apis.mjs`)
 - `motion.js` - all popup animation (`playState("intro" | "thinking" | "again" | "setup" | "cue" | "punch" | "error")`)

@@ -12,6 +12,9 @@ const HTML = readFileSync(resolve("popup.html"), "utf8");
 const TWO_PART = { setup: "Why did the dev go broke?", punchline: "He used up all his cache.", isOneLiner: false };
 const ONE_LINER = { setup: "I only know 25 letters of the alphabet.", punchline: null, isOneLiner: true };
 
+// A cache record written just now; records without a timestamp (older versions) count as stale.
+const fresh = (joke) => ({ ...joke, timestamp: Date.now() });
+
 let chrome;
 let motion;
 let jokes;
@@ -77,6 +80,7 @@ afterEach(() => {
   for (const [type, listener] of documentListeners) document.removeEventListener(type, listener);
   vi.useRealTimers();
   delete document.readyState;
+  window.history.replaceState({}, "", "/");
 });
 
 describe("popup start-up", () => {
@@ -101,6 +105,7 @@ describe("popup start-up", () => {
 
 describe("daily joke toggle", () => {
   const toggle = () => document.getElementById("daily-toggle");
+  const status = () => document.getElementById("daily-status");
 
   it("is off when nothing is stored", async () => {
     await load();
@@ -116,8 +121,91 @@ describe("daily joke toggle", () => {
     await load();
     toggle().click();
     expect(chrome.storage.local.data.dailyPopupEnabled).toBe(true);
+    await settle();
     toggle().click();
     expect(chrome.storage.local.data.dailyPopupEnabled).toBe(false);
+  });
+
+  it("keeps the checkbox disabled until the stored setting is read", async () => {
+    let releaseRead;
+    await load({
+      store: { dailyPopupEnabled: true },
+      beforeImport: () => {
+        const realGet = chrome.storage.local.get;
+        chrome.storage.local.get = vi.fn((key, callback) => {
+          if (key === "dailyPopupEnabled") releaseRead = () => realGet(key, callback);
+          else realGet(key, callback);
+        });
+      }
+    });
+    expect(toggle().disabled).toBe(true);
+    releaseRead();
+    await settle();
+    expect(toggle().disabled).toBe(false);
+    expect(toggle().checked).toBe(true);
+  });
+
+  it("confirms in a polite live region when turned on and off", async () => {
+    await load();
+    expect(status().getAttribute("aria-live")).toBe("polite");
+    toggle().click();
+    await settle();
+    expect(status().textContent).toBe("Daily joke on: the first one arrives within the hour");
+    toggle().click();
+    await settle();
+    expect(status().textContent).toBe("Daily joke off");
+  });
+
+  it("says the next joke comes tomorrow when today's joke was already seen", async () => {
+    await load({ store: { lastPopupDate: new Date().toDateString() } });
+    toggle().click();
+    await settle();
+    expect(status().textContent).toBe("Daily joke on: today's joke is already done, the next one arrives tomorrow");
+  });
+
+  it("ignores a second change while a write is pending, so the message matches storage", async () => {
+    await load();
+    const pending = [];
+    chrome.storage.local.set = vi.fn((items, callback) => {
+      Object.assign(chrome.storage.local.data, items);
+      pending.push(callback);
+    });
+    toggle().click();
+    expect(toggle().disabled).toBe(true);
+    // A fast second click (off) while the first write has not finished.
+    toggle().click();
+    for (const done of pending) done();
+    await settle();
+    expect(chrome.storage.local.data.dailyPopupEnabled).toBe(true);
+    expect(status().textContent).toBe("Daily joke on: the first one arrives within the hour");
+    expect(toggle().checked).toBe(true);
+    expect(toggle().disabled).toBe(false);
+  });
+
+  it("reverts the checkbox and shows an error when the write fails", async () => {
+    await load();
+    chrome.storage.local.set = vi.fn((items, callback) => {
+      chrome.runtime.lastError = { message: "quota" };
+      callback();
+      chrome.runtime.lastError = undefined;
+    });
+    toggle().click();
+    await settle();
+    expect(toggle().checked).toBe(false);
+    expect(status().textContent).toBe("Could not save that. Please try again.");
+    expect(toggle().disabled).toBe(false);
+    expect(console.error).toHaveBeenCalledWith("Storage write failed:", "quota");
+  });
+
+  it("reverts to the saved value when turning it off fails", async () => {
+    await load({ store: { dailyPopupEnabled: true } });
+    chrome.storage.local.set = vi.fn(() => {
+      throw new Error("gone");
+    });
+    toggle().click();
+    await settle();
+    expect(toggle().checked).toBe(true);
+    expect(status().textContent).toBe("Could not save that. Please try again.");
   });
 });
 
@@ -162,7 +250,7 @@ describe("DFWSC logo fallback", () => {
 
 describe("cached joke on open", () => {
   it("restores a two-part joke whose punchline was not shown yet", async () => {
-    await load({ store: { lastJoke: { ...TWO_PART, punchlineShown: false } } });
+    await load({ store: { lastJoke: fresh({ ...TWO_PART, punchlineShown: false }) } });
     expect(text()).toBe(TWO_PART.setup);
     expect(motion.playState).toHaveBeenLastCalledWith("restore", { pose: "pointing" });
     expect(buttons().map((b) => b.id)).toEqual(["joke-button"]);
@@ -170,29 +258,57 @@ describe("cached joke on open", () => {
   });
 
   it("restores a revealed joke with its setup and punchline and the cool pose", async () => {
-    await load({ store: { lastJoke: { ...TWO_PART, punchlineShown: true } } });
+    await load({ store: { lastJoke: fresh({ ...TWO_PART, punchlineShown: true }) } });
     expect(text()).toBe(`${TWO_PART.setup} ${TWO_PART.punchline}`);
     expect(motion.playState).toHaveBeenLastCalledWith("restore", { pose: "coolguy" });
     expect(buttons().map((b) => b.id)).toEqual(["joke-again-button"]);
   });
 
   it("treats the older cache format (no punchlineShown) as already shown", async () => {
-    await load({ store: { lastJoke: { setup: "Old", punchline: "Format" } } });
+    await load({ store: { lastJoke: fresh({ setup: "Old", punchline: "Format" }) } });
     expect(text()).toBe("Old Format");
     expect(buttons().map((b) => b.id)).toEqual(["joke-again-button"]);
   });
 
   it("restores a one-liner as just its text", async () => {
-    await load({ store: { lastJoke: { ...ONE_LINER, punchlineShown: true } } });
+    await load({ store: { lastJoke: fresh({ ...ONE_LINER, punchlineShown: true }) } });
     expect(text()).toBe(ONE_LINER.setup);
   });
 
   it("restores a one-liner with the another-joke button", async () => {
-    await load({ store: { lastJoke: { ...ONE_LINER, punchlineShown: false } } });
+    await load({ store: { lastJoke: fresh({ ...ONE_LINER, punchlineShown: false }) } });
     expect(buttons().map((b) => b.id)).toEqual(["joke-again-button"]);
   });
 
-  it.each([{ setup: "" }, { setup: 42 }, "garbage", null])("ignores an invalid cache entry %j", async (lastJoke) => {
+  it("ignores a cached joke from an earlier day", async () => {
+    const yesterday = Date.now() - 24 * 60 * 60 * 1000;
+    await load({ store: { lastJoke: { ...TWO_PART, punchlineShown: true, timestamp: yesterday } } });
+    expect(text()).toBe("Hey, wanna hear a joke?");
+    expect(buttons().map((b) => b.id)).toEqual(["yes-button", "no-button"]);
+    expect(motion.playState).not.toHaveBeenCalledWith("restore", expect.anything());
+  });
+
+  it("ignores a cached joke with no timestamp (older cache format)", async () => {
+    await load({ store: { lastJoke: { ...TWO_PART, punchlineShown: true } } });
+    expect(text()).toBe("Hey, wanna hear a joke?");
+    expect(motion.playState).not.toHaveBeenCalledWith("restore", expect.anything());
+  });
+
+  it("starts fresh at the intro in the daily window, even with a cached joke from today", async () => {
+    window.history.replaceState({}, "", "/popup.html?daily=1");
+    await load({ store: { lastJoke: fresh({ ...TWO_PART, punchlineShown: true }) } });
+    expect(states()).toEqual(["intro"]);
+    expect(text()).toBe("Hey, wanna hear a joke?");
+    expect(buttons().map((b) => b.id)).toEqual(["yes-button", "no-button"]);
+  });
+
+  it("still restores today's cached joke when the URL has other parameters", async () => {
+    window.history.replaceState({}, "", "/popup.html?daily=0");
+    await load({ store: { lastJoke: fresh({ ...TWO_PART, punchlineShown: true }) } });
+    expect(text()).toBe(`${TWO_PART.setup} ${TWO_PART.punchline}`);
+  });
+
+  it.each([{ setup: "", timestamp: Date.now() }, { setup: 42, timestamp: Date.now() }, "garbage", null])("ignores an invalid cache entry %j", async (lastJoke) => {
     await load({ store: { lastJoke } });
     expect(text()).toBe("Hey, wanna hear a joke?");
     expect(buttons().map((b) => b.id)).toEqual(["yes-button", "no-button"]);
@@ -201,7 +317,7 @@ describe("cached joke on open", () => {
   it("does not overwrite a request the user already started", async () => {
     let releaseRead;
     await load({
-      store: { lastJoke: TWO_PART },
+      store: { lastJoke: fresh(TWO_PART) },
       beforeImport: () => {
         const realGet = chrome.storage.local.get;
         chrome.storage.local.get = vi.fn((key, callback) => {
@@ -259,14 +375,20 @@ describe("storage errors", () => {
       callback();
       chrome.runtime.lastError = undefined;
     });
-    popup.storageSet({ a: 1 });
+    await expect(popup.storageSet({ a: 1 })).resolves.toBe(false);
     expect(console.error).toHaveBeenCalledWith("Storage write failed:", "quota");
 
     chrome.storage.local.set = vi.fn(() => {
       throw new Error("gone");
     });
-    expect(() => popup.storageSet({ a: 1 })).not.toThrow();
+    await expect(popup.storageSet({ a: 1 })).resolves.toBe(false);
     expect(console.error).toHaveBeenCalledWith("Storage write failed:", expect.any(Error));
+  });
+
+  it("reports a successful write", async () => {
+    await load();
+    await expect(popup.storageSet({ a: 1 })).resolves.toBe(true);
+    expect(chrome.storage.local.data.a).toBe(1);
   });
 });
 
@@ -319,7 +441,7 @@ describe("joke flow", () => {
   });
 
   it("asks for a different joke than the one on screen", async () => {
-    await load({ store: { lastJoke: { ...TWO_PART, punchlineShown: true } } });
+    await load({ store: { lastJoke: fresh({ ...TWO_PART, punchlineShown: true }) } });
     jokes.fetchJoke.mockResolvedValue(ONE_LINER);
     button("joke-again-button").click();
     expect(states().at(-1)).toBe("again");
@@ -335,6 +457,34 @@ describe("joke flow", () => {
     await runToEnd();
     expect(text()).toBe(TWO_PART.setup);
     expect(states().at(-1)).toBe("cue");
+  });
+
+  it("counts a shown joke as today's daily joke", async () => {
+    await load();
+    jokes.fetchJoke.mockResolvedValue(TWO_PART);
+    button("yes-button").click();
+    await settle();
+    expect(chrome.storage.local.data.lastPopupDate).toBeUndefined();
+    await runToEnd();
+    expect(chrome.storage.local.data.lastPopupDate).toBe(new Date().toDateString());
+  });
+
+  it("counts a joke shown in the daily window, and a cached fallback joke, as today's", async () => {
+    window.history.replaceState({}, "", "/popup.html?daily=1");
+    await load({ store: { lastPopupDate: "Mon Jan 01 2001" } });
+    jokes.fetchJoke.mockResolvedValue(null);
+    button("yes-button").click();
+    chrome.storage.local.data.lastJoke = TWO_PART;
+    await runToEnd();
+    expect(chrome.storage.local.data.lastPopupDate).toBe(new Date().toDateString());
+  });
+
+  it("does not count a failed fetch as today's daily joke", async () => {
+    await load();
+    jokes.fetchJoke.mockResolvedValue(null);
+    button("yes-button").click();
+    await runToEnd();
+    expect(chrome.storage.local.data.lastPopupDate).toBeUndefined();
   });
 
   it("shows the error and a retry button when every source fails and there is no cache", async () => {
@@ -356,7 +506,7 @@ describe("joke flow", () => {
   });
 
   it("does not re-show the joke on screen as 'another' joke when offline", async () => {
-    await load({ store: { lastJoke: { ...TWO_PART, punchlineShown: true } } });
+    await load({ store: { lastJoke: fresh({ ...TWO_PART, punchlineShown: true }) } });
     jokes.fetchJoke.mockResolvedValue(null);
     button("joke-again-button").click();
     await runToEnd();
@@ -579,7 +729,7 @@ describe("typewriter", () => {
 
   it("restoring a cached joke stops an in-progress animation", async () => {
     await load();
-    chrome.storage.local.data.lastJoke = ONE_LINER;
+    chrome.storage.local.data.lastJoke = fresh(ONE_LINER);
     popup.typeWriterEffect("long text being typed");
     await popup.loadCachedJoke();
     await runToEnd();
@@ -588,7 +738,7 @@ describe("typewriter", () => {
 
   it("restoring a cached joke tolerates a missing joke element", async () => {
     await load();
-    chrome.storage.local.data.lastJoke = ONE_LINER;
+    chrome.storage.local.data.lastJoke = fresh(ONE_LINER);
     document.getElementById("joke").remove();
     await expect(popup.loadCachedJoke()).resolves.toBeUndefined();
   });
