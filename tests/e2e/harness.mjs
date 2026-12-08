@@ -19,8 +19,12 @@ export const bodies = {
   "icanhazdadjoke.com": (n) => ({ id: `d${n}`, status: 200, joke: `Why is dad joke ${n} so good? Because it is tested.` })
 };
 
-export async function launch() {
-  const userDataDir = mkdtempSync(join(tmpdir(), "jokes-e2e-"));
+/**
+ * Launches Chrome with the extension. Pass `userDataDir` (a folder the caller owns, see
+ * withProfile) to reuse a profile across launches; the folder is then left in place on close().
+ */
+export async function launch({ userDataDir: reuseDir } = {}) {
+  const userDataDir = reuseDir ?? mkdtempSync(join(tmpdir(), "jokes-e2e-"));
   const browser = await puppeteer.launch({
     headless: true,
     pipe: true,
@@ -46,7 +50,7 @@ export async function launch() {
     popupUrl: `chrome-extension://${extensionId}/popup.html`,
     async close() {
       await browser.close();
-      rmSync(userDataDir, { recursive: true, force: true });
+      if (!reuseDir) rmSync(userDataDir, { recursive: true, force: true });
     }
   };
 }
@@ -58,6 +62,19 @@ export async function withExtension(fn) {
     return await fn(ext);
   } finally {
     await ext.close();
+  }
+}
+
+/**
+ * Runs `fn` with an empty profile folder that outlives each launch, so a test can close Chrome
+ * and launch({ userDataDir }) again to simulate a browser restart. The folder is removed after.
+ */
+export async function withProfile(fn) {
+  const userDataDir = mkdtempSync(join(tmpdir(), "jokes-e2e-profile-"));
+  try {
+    return await fn(userDataDir);
+  } finally {
+    rmSync(userDataDir, { recursive: true, force: true });
   }
 }
 

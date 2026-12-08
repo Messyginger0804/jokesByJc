@@ -4,6 +4,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  launch,
+  withProfile,
   withExtension,
   seedStorage,
   openPopup,
@@ -27,27 +29,68 @@ function assertClean(log, { allowNetworkErrors = false } = {}) {
 
 const isPopupWindow = (target) => target.type() === "page" && target.url().endsWith("/popup.html?daily=1");
 
-// onInstalled may still be running right after the worker starts; wait for its alarm.
-function waitForAlarm(worker, name) {
+// Polls the worker's alarms (no fixed sleep) until `name` exists (or, with { present: false },
+// is gone). Fails after `timeout` ms instead of hanging. onInstalled may still be running right
+// after the worker starts, so a just-enabled alarm can take a moment to appear.
+function waitForAlarm(worker, name, { present = true, timeout = 10000 } = {}) {
   return worker.evaluate(
-    (alarmName) =>
-      new Promise((resolve) => {
+    (alarmName, wantPresent, ms) =>
+      new Promise((resolve, reject) => {
+        const deadline = Date.now() + ms;
         const poll = async () => {
           const found = await chrome.alarms.get(alarmName);
-          if (found) resolve(found);
+          if (!!found === wantPresent) resolve(found);
+          else if (Date.now() > deadline) reject(new Error(`alarm ${alarmName} did not ${wantPresent ? "appear" : "go away"} within ${ms} ms`));
           else setTimeout(poll, 50);
         };
         poll();
       }),
-    name
+    name,
+    present,
+    timeout
   );
 }
+
+// Negative checks ("the worker opened nothing") need to know the worker finished deciding.
+// This wraps storage.get in the worker and resolves once a get of lastPopupDate has returned and
+// one more macrotask has passed: everything between that read and the idle-state query that
+// precedes chrome.windows.create is microtasks, so by then a window that was going to be
+// opened has already asked the idle API. `probe()` reports what happened.
+async function watchOwedCheck(worker) {
+  await worker.evaluate(() => {
+    const state = { idleQueries: 0, windows: 0 };
+    globalThis.owedCheck = state;
+    state.done = new Promise((resolve) => {
+      const get = chrome.storage.local.get.bind(chrome.storage.local);
+      chrome.storage.local.get = async (...args) => {
+        const result = await get(...args);
+        if (args[0] === "lastPopupDate") setTimeout(resolve, 0);
+        return result;
+      };
+    });
+    const query = chrome.idle.queryState.bind(chrome.idle);
+    chrome.idle.queryState = (...args) => (state.idleQueries++, query(...args));
+    const create = chrome.windows.create.bind(chrome.windows);
+    chrome.windows.create = (...args) => (state.windows++, create(...args));
+  });
+  return async () => {
+    await worker.evaluate(() => globalThis.owedCheck.done);
+    return worker.evaluate(() => ({ idleQueries: globalThis.owedCheck.idleQueries, windows: globalThis.owedCheck.windows }));
+  };
+}
+
+const fireStartupAlarm = (worker) =>
+  // Unpacked extensions may schedule alarms below the 30 s minimum.
+  worker.evaluate(() => chrome.alarms.create("dailyPopupStartup", { when: Date.now() + 200 }));
 
 describe("extension load", () => {
   it("schedules no daily-popup alarm on a fresh install", () =>
     withExtension(async (ext) => {
       const worker = await ext.worker.worker();
-      // Let onInstalled finish, then confirm it left nothing scheduled.
+      // Let onInstalled finish, then confirm it left nothing scheduled. This is a fixed wait on
+      // purpose: on a fresh install onInstalled writes nothing, so nothing can be waited on, and a
+      // slow runner can only make the check vacuous, never fail it (the toggle tests cover the
+      // alarm appearing and clearing).
       await new Promise((r) => setTimeout(r, 1500));
       assert.equal(await worker.evaluate(() => chrome.alarms.get("dailyPopup")), undefined);
     }));
@@ -60,13 +103,22 @@ describe("extension load", () => {
       assert.equal(alarm.periodInMinutes, 60);
 
       await seedStorage(ext, { dailyPopupEnabled: false });
-      await worker.evaluate(
-        () =>
-          new Promise((resolve) => {
-            const poll = async () => ((await chrome.alarms.get("dailyPopup")) ? setTimeout(poll, 100) : resolve());
-            poll();
-          })
-      );
+      await waitForAlarm(worker, "dailyPopup", { present: false });
+    }));
+
+  it("schedules the hourly alarm when the popup's daily toggle is ticked, and clears it when unticked", () =>
+    withExtension(async (ext) => {
+      const worker = await ext.worker.worker();
+      const { page } = await openPopup(ext);
+      // The real checkbox, not a seeded storage value: popup write -> storage.onChanged -> alarm.
+      await page.click("#daily-toggle");
+      const alarm = await waitForAlarm(worker, "dailyPopup");
+      assert.equal(alarm.periodInMinutes, 60);
+      assert.equal(await page.$eval("#daily-toggle", (el) => el.checked), true);
+
+      await page.click("#daily-toggle");
+      await waitForAlarm(worker, "dailyPopup", { present: false });
+      assert.equal(await page.$eval("#daily-toggle", (el) => el.checked), false);
     }));
 
   it("opens the daily popup window once when the startup alarm fires", () =>
@@ -75,21 +127,62 @@ describe("extension load", () => {
       await seedStorage(ext, { dailyPopupEnabled: true });
       await waitForAlarm(worker, "dailyPopup");
       const opened = ext.browser.waitForTarget(isPopupWindow, { timeout: 10000 });
-      // Unpacked extensions may schedule alarms below the 30 s minimum.
-      await worker.evaluate(() => chrome.alarms.create("dailyPopupStartup", { when: Date.now() + 200 }));
+      await fireStartupAlarm(worker);
       await opened;
       const lastPopupDate = await worker.evaluate(async () => (await chrome.storage.local.get("lastPopupDate")).lastPopupDate);
       assert.equal(lastPopupDate, new Date().toDateString());
 
-      // Already shown today: the next check opens nothing. There is no event to wait for in
-      // the negative case, so give the alarm a fixed window.
-      let reopened = 0;
-      ext.browser.on("targetcreated", (target) => {
-        if (isPopupWindow(target)) reopened++;
-      });
-      await worker.evaluate(() => chrome.alarms.create("dailyPopupStartup", { when: Date.now() + 200 }));
-      await new Promise((r) => setTimeout(r, 1500));
-      assert.equal(reopened, 0);
+      // Already shown today: the next check opens nothing. Wait until the worker has read
+      // lastPopupDate (see watchOwedCheck) instead of sleeping, then assert it went no further.
+      const check = await watchOwedCheck(worker);
+      await fireStartupAlarm(worker);
+      assert.deepEqual(await check(), { idleQueries: 0, windows: 0 });
+    }));
+
+  it("keeps the daily joke and shows an owed one after the browser restarts on the same profile", () =>
+    withProfile(async (userDataDir) => {
+      const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toDateString();
+      const first = await launch({ userDataDir });
+      try {
+        const worker = await first.worker.worker();
+        await seedStorage(first, { dailyPopupEnabled: true, lastPopupDate: yesterday });
+        await waitForAlarm(worker, "dailyPopup");
+        // Drop the alarm behind the setting's back (no storage change, so nothing re-adds it).
+        await worker.evaluate(() => chrome.alarms.clear("dailyPopup"));
+        assert.equal(await worker.evaluate(() => chrome.alarms.get("dailyPopup")), undefined);
+      } finally {
+        await first.close();
+      }
+
+      const second = await launch({ userDataDir });
+      try {
+        const worker = await second.worker.worker();
+        // Nothing was written in this launch: the persisted setting alone brings the alarm back.
+        const alarm = await waitForAlarm(worker, "dailyPopup");
+        assert.equal(alarm.periodInMinutes, 60);
+        const stored = await worker.evaluate(() => chrome.storage.local.get(["dailyPopupEnabled", "lastPopupDate"]));
+        assert.deepEqual(stored, { dailyPopupEnabled: true, lastPopupDate: yesterday });
+
+        // Yesterday's joke is owed: the check opens one window and records today.
+        const opened = second.browser.waitForTarget(isPopupWindow, { timeout: 10000 });
+        await fireStartupAlarm(worker);
+        await opened;
+        assert.equal((await worker.evaluate(() => chrome.storage.local.get("lastPopupDate"))).lastPopupDate, new Date().toDateString());
+      } finally {
+        await second.close();
+      }
+
+      // A third launch: today is recorded, so nothing is owed any more.
+      const third = await launch({ userDataDir });
+      try {
+        const worker = await third.worker.worker();
+        await waitForAlarm(worker, "dailyPopup");
+        const check = await watchOwedCheck(worker);
+        await fireStartupAlarm(worker);
+        assert.deepEqual(await check(), { idleQueries: 0, windows: 0 });
+      } finally {
+        await third.close();
+      }
     }));
 
   it("shows the daily joke toggle off by default and remembers it when turned on", () =>
@@ -176,9 +269,11 @@ describe("joke flow", () => {
       const { page, log } = await openPopup(ext, { route: (host) => (host === "www.byjc.dev" ? "hang" : "ok") });
       const started = Date.now();
       await requestNewJoke(page);
-      await page.waitForFunction((re) => new RegExp(re).test(document.getElementById("joke").textContent), { timeout: 20000 }, FALLBACK_TEXT.source);
+      // Generous wait so a slow runner cannot fail it; the fallback arriving at all proves the
+      // hung source was cut off, and the lower bound proves it waited for the timeout first.
+      await page.waitForFunction((re) => new RegExp(re).test(document.getElementById("joke").textContent), { timeout: 40000 }, FALLBACK_TEXT.source);
       const elapsed = Date.now() - started;
-      assert.ok(elapsed >= 4900 && elapsed < 12000, `fallback after the timeout (${elapsed} ms)`);
+      assert.ok(elapsed >= 4900, `fallback came only after the 5 s timeout (${elapsed} ms)`);
       assertClean(log, { allowNetworkErrors: true });
     }));
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { referencedAssets, uncoveredShippedFiles } from "../../scripts/package-guards.mjs";
+import { htmlReferences, importedModules, referencedAssets, uncoveredShippedFiles } from "../../scripts/package-guards.mjs";
 
 describe("uncoveredShippedFiles", () => {
   const include = ["background.js", "popup.js"];
@@ -24,5 +24,32 @@ describe("referencedAssets", () => {
     const js = 'const a = "images/lol.png"; const b = `./images/cool.png`; const c = `images/${name}.png`;';
     expect([...referencedAssets("popup.js", js)]).toEqual(["images/lol.png", "images/cool.png"]);
     expect([...referencedAssets("popup.html", '<img src="images/intro.png" />')]).toEqual(["images/intro.png"]);
+  });
+});
+
+describe("importedModules", () => {
+  it("finds relative specifiers in double quotes, single quotes, side-effect imports and dynamic imports", () => {
+    const js = [
+      'import { a } from "./a.js";',
+      "import { b } from './b.js';",
+      'import "./side.js";',
+      "import './side2.js';",
+      "const c = await import('./c.js');",
+      'const d = await import("./d.js");',
+      "export * from './e.js';"
+    ].join("\n");
+    expect([...importedModules("popup.js", js)].sort()).toEqual(["a.js", "b.js", "c.js", "d.js", "e.js", "side.js", "side2.js"]);
+  });
+
+  it("resolves against the importing file and skips bare and absolute specifiers", () => {
+    const js = "import x from 'lib/x.js'; import y from './y.js'; import z from 'https://e.com/z.js';";
+    expect([...importedModules("src/main.js", js)]).toEqual(["src/y.js"]);
+  });
+});
+
+describe("htmlReferences", () => {
+  it("finds src and href values in double or single quotes and skips http urls", () => {
+    const html = '<script src="a.js"></script><link href=\'b.css\'><img src="https://e.com/c.png"><a href="http://e.com">';
+    expect([...htmlReferences(html)]).toEqual(["a.js", "b.css"]);
   });
 });

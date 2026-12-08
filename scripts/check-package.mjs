@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync, rmSync, mkdirSync, existsSync } from "node:fs";
 import { join, posix } from "node:path";
 import coverageConfig from "../vitest.config.js";
-import { referencedAssets, uncoveredShippedFiles } from "./package-guards.mjs";
+import { htmlReferences, importedModules, referencedAssets, uncoveredShippedFiles } from "./package-guards.mjs";
 
 const ZIP = "jokesByJc-extension.zip";
 const UNPACKED = "dist/unpacked";
@@ -57,10 +57,9 @@ const referenced = new Set([
   ...Object.values(packagedManifest.action.default_icon)
 ]);
 const html = readFileSync(join(UNPACKED, "popup.html"), "utf8");
-for (const [, ref] of html.matchAll(/(?:src|href)="([^"]+)"/g)) if (!/^https?:/.test(ref)) referenced.add(ref);
+for (const ref of htmlReferences(html)) referenced.add(ref);
 for (const file of entries.filter((e) => e.endsWith(".js") && !e.startsWith("vendor/"))) {
-  const source = readFileSync(join(UNPACKED, file), "utf8");
-  for (const [, ref] of source.matchAll(/(?:from|import\()\s*"(\.\/[^"]+)"/g)) referenced.add(posix.join(posix.dirname(file), ref));
+  for (const ref of importedModules(file, readFileSync(join(UNPACKED, file), "utf8"))) referenced.add(ref);
 }
 // Assets named in shipped CSS (url(...)), JS and HTML (quoted images/ paths) count as referenced too.
 for (const file of entries.filter((e) => /\.(?:css|html)$/.test(e) || (e.endsWith(".js") && !e.startsWith("vendor/")))) {
