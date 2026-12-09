@@ -23,8 +23,8 @@ Store Developer Dashboard; nothing here is automated. The release checklist is "
 
 - **Name** (from the manifest): Jokes By JC
 - **Summary / short description** (manifest `description`, max 132 chars; this is the shipped
-  value, 111 chars):
-  "A joke from a friendly animated character, with an optional daily joke. Setup, punchline, confetti. No sign-up."
+  value, 115 chars):
+  "Need a laugh? A cartoon pal tells you a joke: setup, a beat, punchline, confetti. Turn on a daily joke if you like."
   The summary shown in the store comes from the manifest, so changing it means a new version. The
   manifest also sets `homepage_url` to `https://www.byjc.dev`.
 - **Category:** Fun (alternative: Entertainment, if the dashboard's category list differs)
@@ -124,7 +124,7 @@ paste the URL:
 ```
 Jokes By JC (Chrome extension) privacy policy
 
-Jokes By JC does not collect, sell or share any personal data. It saves three things locally in your browser: your daily joke setting (off unless you turn it on), the date of the last daily joke window and the last joke shown. These never leave your device and are removed when you uninstall the extension.
+Jokes By JC does not collect, sell or share any personal data. It saves four things locally in your browser: your daily joke setting (off unless you turn it on), the date of the last daily joke window, the last joke shown, and the opening lines of the last 20 jokes shown (kept so jokes do not repeat). These never leave your device and are removed when you uninstall the extension.
 
 To get a joke, the extension sends an anonymous request to www.byjc.dev and, if that is unavailable, to these public joke services: official-joke-api.appspot.com, v2.jokeapi.dev and icanhazdadjoke.com (four hosts in total, and no others). The requests contain no personal information; like any web request, they reveal your IP address to the server that answers. The extension contains no analytics or tracking.
 

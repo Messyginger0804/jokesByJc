@@ -18,7 +18,7 @@ All notable changes to Jokes By JC. The newest entry comes first, and its versio
 - Click the speech bubble, or press Enter, to finish typing at once.
 - Open the popup from the keyboard with `Alt+Shift+J` (change it at `chrome://extensions/shortcuts`); no new permission.
 - Requires Chrome 116 or newer, because the joke fetch uses `AbortSignal.any`.
-- The store summary now describes the extension, and the manifest links to www.byjc.dev.
+- The store summary is reworded ("Need a laugh? A cartoon pal tells you a joke..."), and the manifest links to www.byjc.dev.
 
 ### Accessibility
 - Each finished line is announced once by a hidden live region, instead of letter by letter.

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Jokes By JC",
-  "description": "A joke from a friendly animated character, with an optional daily joke. Setup, punchline, confetti. No sign-up.",
+  "description": "Need a laugh? A cartoon pal tells you a joke: setup, a beat, punchline, confetti. Turn on a daily joke if you like.",
   "version": "4.5",
   "homepage_url": "https://www.byjc.dev",
   "minimum_chrome_version": "116",
