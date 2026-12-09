@@ -19,14 +19,9 @@ A Chrome extension (Manifest V3) where an animated character tells you a joke.
 
 ## Installation
 
-1. Download or clone this repository
-2. Open Chrome and go to `chrome://extensions/`
-3. Enable "Developer mode" (toggle in top right)
-4. Click "Load unpacked" and select this folder
-5. The extension icon will appear in your toolbar
+Install from the Chrome Web Store: STORE_URL_PENDING
 
-No build step is needed. The two libraries in `vendor/` are committed pre-built;
-see `vendor/README.md` for versions and the command used to rebuild them.
+To run it from a clone instead, see "Load unpacked" under Development.
 
 ## How It Works
 
@@ -81,6 +76,18 @@ npm run check:apis     # calls every live joke source once and checks its CORS h
 `npm run check` runs lint, typecheck, coverage, the package check and the E2E suite against both the
 source and the packaged build. Run it before you push.
 
+### Load unpacked
+
+1. Download or clone this repository
+2. Open Chrome and go to `chrome://extensions/`
+3. Enable "Developer mode" (toggle in top right)
+4. Click "Load unpacked" and select this folder (the repo root runs the source as is), or select
+   `dist/unpacked`, the packaged build that `npm run check:package` unzips from the release zip
+5. The extension icon will appear in your toolbar
+
+No build step is needed. The two libraries in `vendor/` are committed pre-built;
+see `vendor/README.md` for versions and the command used to rebuild them.
+
 `EXT_DIR=dist/unpacked npm run e2e` runs the E2E suite against the packaged build that
 `check:package` unpacks.
 
@@ -98,17 +105,36 @@ To build locally, run `./build.sh` (or `npm run check:package`). The zip is not 
 
 ## Releasing
 
-1. Bump `version` in `manifest.json` and under "Version" below (the package check enforces that they match) in a PR, and merge it.
-2. Tag the merge commit and push the tag:
+This is the one release checklist; `docs/context/release-web-store.md` keeps a short summary for
+agents and `store/SUBMISSION.md` holds the listing text. The extension is already published, so
+every release is an update to the existing Chrome Web Store item: never create a new item. Each
+upload needs a higher `version` than the one published.
+
+1. In a PR, make all of these changes, run `npm run check`, and merge to `main`:
+   - bump `version` in `manifest.json`, and the number under "Version" below;
+   - add a new top entry to `CHANGELOG.md` for that version;
+   - update `store/SUBMISSION.md`: the version in its title line and its package links, and the
+     listing text, permission justifications or asset list if they changed.
+
+   `npm run check:package` fails if the manifest, the README "Version" number, the newest
+   `CHANGELOG.md` entry and the `store/SUBMISSION.md` title do not all name the same version.
+2. Tag the merge commit and push the tag. Pass the merge commit's SHA from `main` explicitly (a bare
+   `git tag` tags the current HEAD, which may not be that commit):
 
    ```sh
-   git tag -a vX.Y -m 'vX.Y' && git push origin vX.Y
+   git tag -a vX.Y -m 'vX.Y' <merge-commit-sha> && git push origin vX.Y
    ```
 
-3. `.github/workflows/release.yml` runs the full CI checks, fails if the tag doesn't match the
-   manifest version or isn't on `main`, then publishes a GitHub release with `jokesByJc-vX.Y.zip` and its `.sha256`.
-4. Download that zip and upload it to the Chrome Web Store developer dashboard (this step is manual).
-   `store/SUBMISSION.md` has the listing text, permission justifications and the asset list.
+3. `.github/workflows/release.yml` (triggered by `v*` tags) checks that the tag is `vX.Y[.Z]`, equals
+   the manifest version and points at a commit reachable from `origin/main`, reruns the full CI
+   checks, then publishes a GitHub release with `jokesByJc-vX.Y.zip` and its `.sha256`. Re-running
+   it is safe.
+4. Download that zip and its `.sha256`, check it (`sha256sum -c jokesByJc-vX.Y.zip.sha256`, in the
+   folder holding both), and upload the zip as-is in the Chrome Web Store developer dashboard, on the
+   listing's Package tab ("Upload new package"). Do not rebuild it or zip the repo folder. This step
+   is manual.
+5. Submit for review. Review can take days. If the listing text, permissions or screenshots changed,
+   enter them by hand from `store/SUBMISSION.md`.
 
 ## Store assets
 
@@ -137,8 +163,6 @@ scripts that generate them and the icons. None of it ships in the extension zip;
 
 ## Version
 
-4.4
+4.5
 
-- 4.4: the once-a-day joke window is now opt-in and off by default; turn it on with the checkbox in the popup.
-- 4.3: new toolbar and store icons drawn at their real sizes (16, 48 and 128; the old 48 and 128 were 32 px images), plus Chrome Web Store screenshots and promo images under `store/`.
-- 4.2: animated popup (Motion mini + canvas-confetti, honours reduced motion), reliability fixes, and a new transparent SVG DFWSC logo (replaces the 240 KB JPG).
+The history of every release is in [CHANGELOG.md](CHANGELOG.md). It is a repo document and is not shipped in the extension zip.
