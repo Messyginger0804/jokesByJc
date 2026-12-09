@@ -129,12 +129,18 @@ upload needs a higher `version` than the one published.
    the manifest version and points at a commit reachable from `origin/main`, reruns the full CI
    checks, then publishes a GitHub release with `jokesByJc-vX.Y.zip` and its `.sha256`. Re-running
    it is safe.
-4. Download that zip and its `.sha256`, check it (`sha256sum -c jokesByJc-vX.Y.zip.sha256`, in the
-   folder holding both), and upload the zip as-is in the Chrome Web Store developer dashboard, on the
-   listing's Package tab ("Upload new package"). Do not rebuild it or zip the repo folder. This step
-   is manual.
-5. Submit for review. Review can take days. If the listing text, permissions or screenshots changed,
-   enter them by hand from `store/SUBMISSION.md`.
+4. The store upload is automatic when the repository variable `CWS_AUTO_PUBLISH` is `true`: a `store`
+   job in the same workflow downloads the release zip, checks it against the checksum computed in
+   that run and against the tag version, uploads it to the existing item and submits it for review
+   (publish type `DEFAULT_PUBLISH`, so it goes live when approved). Re-running is safe: a version
+   that is already in review or live is skipped. One-time setup and failure recovery are in
+   `docs/context/release-web-store.md`.
+5. If `CWS_AUTO_PUBLISH` is not `true`, or the `store` job fails, upload by hand: download the zip
+   and its `.sha256` from the GitHub release, check it (`sha256sum -c jokesByJc-vX.Y.zip.sha256`,
+   in the folder holding both), and upload the zip as-is on the listing's Package tab ("Upload new
+   package") in the Chrome Web Store developer dashboard, then submit for review. Do not rebuild it
+   or zip the repo folder. Review can take days. If the listing text, permissions or screenshots
+   changed, enter them by hand from `store/SUBMISSION.md`.
 
 ## Store assets
 
