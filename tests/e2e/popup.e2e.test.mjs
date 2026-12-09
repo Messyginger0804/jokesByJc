@@ -31,6 +31,13 @@ function assertClean(log, { allowNetworkErrors = false } = {}) {
   assert.deepEqual(errors, [], "no console or page errors");
 }
 
+// The popup keeps the daily checkbox disabled until it has read the stored value; a click before
+// that is ignored, so tests wait for it to be enabled first.
+const clickDailyToggle = async (page) => {
+  await page.waitForFunction(() => !document.getElementById("daily-toggle").disabled);
+  await page.click("#daily-toggle");
+};
+
 const isPopupWindow = (target) => target.type() === "page" && target.url().endsWith("/popup.html?daily=1");
 
 // Polls the worker's alarms (no fixed sleep) until `name` exists (or, with { present: false },
@@ -115,12 +122,12 @@ describe("extension load", () => {
       const worker = await ext.worker.worker();
       const { page } = await openPopup(ext);
       // The real checkbox, not a seeded storage value: popup write -> storage.onChanged -> alarm.
-      await page.click("#daily-toggle");
+      await clickDailyToggle(page);
       const alarm = await waitForAlarm(worker, "dailyPopup");
       assert.equal(alarm.periodInMinutes, 60);
       assert.equal(await page.$eval("#daily-toggle", (el) => el.checked), true);
 
-      await page.click("#daily-toggle");
+      await clickDailyToggle(page);
       await waitForAlarm(worker, "dailyPopup", { present: false });
       assert.equal(await page.$eval("#daily-toggle", (el) => el.checked), false);
     }));
@@ -193,7 +200,7 @@ describe("extension load", () => {
     withExtension(async (ext) => {
       const { page } = await openPopup(ext);
       assert.equal(await page.$eval("#daily-toggle", (el) => el.checked), false);
-      await page.click("#daily-toggle");
+      await clickDailyToggle(page);
       await page.waitForFunction(async () => (await chrome.storage.local.get("dailyPopupEnabled")).dailyPopupEnabled === true);
     }));
 
