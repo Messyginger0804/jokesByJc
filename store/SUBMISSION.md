@@ -1,27 +1,32 @@
-# Chrome Web Store submission: Jokes By JC v4.4
+# Chrome Web Store submission: Jokes By JC v4.5
 
-Everything needed to publish the extension listing. Upload is done by hand in the Chrome Web
-Store Developer Dashboard; nothing here is automated.
+Everything needed to update the published listing. Upload is done by hand in the Chrome Web
+Store Developer Dashboard; nothing here is automated. The release checklist is "Releasing" in
+`README.md`.
+
+- **Store item ID:** STORE_URL_PENDING
+- **Store URL:** STORE_URL_PENDING
 
 ## Package
 
-- Release: https://github.com/Messyginger0804/jokesByJc/releases/tag/v4.4
-- Zip: https://github.com/Messyginger0804/jokesByJc/releases/download/v4.4/jokesByJc-v4.4.zip
-- Checksum: https://github.com/Messyginger0804/jokesByJc/releases/download/v4.4/jokesByJc-v4.4.zip.sha256
+- Release: https://github.com/Messyginger0804/jokesByJc/releases/tag/v4.5
+- Zip: https://github.com/Messyginger0804/jokesByJc/releases/download/v4.5/jokesByJc-v4.5.zip
+- Checksum: https://github.com/Messyginger0804/jokesByJc/releases/download/v4.5/jokesByJc-v4.5.zip.sha256
   (the zip is built by the release workflow, so its sha256 is only known after the tag runs;
-  verify with `sha256sum -c jokesByJc-v4.4.zip.sha256` after downloading both files)
+  verify with `sha256sum -c jokesByJc-v4.5.zip.sha256` after downloading both files)
 - Upload the release zip as-is. Don't rebuild it locally or zip the repo folder.
-- Manifest: version 4.4, manifest_version 3, permissions `alarms`, `idle`, `storage`, host permission
+- Manifest: version 4.5, manifest_version 3, permissions `alarms`, `idle`, `storage`, host permission
   `https://www.byjc.dev/*`, `minimum_chrome_version` 116 (not a permission; `AbortSignal.any`). No content scripts, no remote code, `web_accessible_resources` empty. A `commands` entry (`_execute_action`, suggested key `Alt+Shift+J`) opens the popup from the keyboard. It adds no permission and no install warning; users can remap or clear it at `chrome://extensions/shortcuts`.
 - Each later upload needs a higher `version` than the one published (bump it in a PR, then tag).
 
 ## Listing fields
 
 - **Name** (from the manifest): Jokes By JC
-- **Summary / short description** (manifest `description`, max 132 chars). Current value:
-  "A fun extension where a character tells a joke." The summary shown in the store comes from the
-  manifest, so changing it means a new version. Suggested for the next version (97 chars):
-  "A joke from a friendly animated character, with an optional daily joke. Setup, punchline, confetti. No sign-up."
+- **Summary / short description** (manifest `description`, max 132 chars; this is the shipped
+  value, 115 chars):
+  "Need a laugh? A cartoon pal tells you a joke: setup, a beat, punchline, confetti. Turn on a daily joke if you like."
+  The summary shown in the store comes from the manifest, so changing it means a new version. The
+  manifest also sets `homepage_url` to `https://www.byjc.dev`.
 - **Category:** Fun (alternative: Entertainment, if the dashboard's category list differs)
 - **Language:** English
 - **Detailed description** (draft, plain text):
@@ -61,8 +66,8 @@ The popup footer links to the developer's site (dfwsc.com) and blog (www.byjc.de
 | Small promo tile | `store/promo/small-promo-440x280.png` | 440x280 PNG, no alpha |
 | Marquee promo tile (optional) | `store/promo/marquee-1400x560.png` | 1400x560 PNG, no alpha |
 
-Download them from the `v4.4` tag (for example
-`https://raw.githubusercontent.com/Messyginger0804/jokesByJc/v4.4/store/screenshots/01-intro.png`).
+Download them from the `v4.5` tag (for example
+`https://raw.githubusercontent.com/Messyginger0804/jokesByJc/v4.5/store/screenshots/01-intro.png`).
 Until v4.2 the 48 and 128 icons were 32x32 images; the store would not accept that 128 icon.
 v4.3 and later ship real 16, 48 and 128 icons, and `npm run check:package` now fails on a wrong size.
 
@@ -96,9 +101,11 @@ user opens the toolbar popup, and, only if the user turns it on, once a day in a
   `lastJoke` (the joke text, a revealed flag and a timestamp) and `recentSetups` (the opening lines
   of the last 20 jokes shown). Nothing else, and nothing leaves
   the device.
-- Network: GET requests for a joke to `www.byjc.dev`, and if that fails to
-  `official-joke-api.appspot.com`, `v2.jokeapi.dev` or `icanhazdadjoke.com`. They carry no user
-  data, cookies or identifiers (those servers see the IP address, as with any web request).
+- Network hosts contacted (all in `jokes.js`, GET requests only, four in total):
+  `www.byjc.dev` first, then, if that fails or is slow, `official-joke-api.appspot.com`,
+  `v2.jokeapi.dev` and `icanhazdadjoke.com` in random order. They carry no user data, cookies
+  or identifiers (those servers see the IP address, as with any web request). The extension
+  contacts no other host; the footer links to dfwsc.com and www.byjc.dev open only when clicked.
 - The jokes are data (plain JSON text) fetched from third-party joke APIs and byjc.dev. They are
   only ever displayed as text; no code is downloaded or evaluated.
 - No analytics, accounts, cookies, fingerprinting or tracking. Footer links open only on click.
@@ -117,47 +124,34 @@ paste the URL:
 ```
 Jokes By JC (Chrome extension) privacy policy
 
-Jokes By JC does not collect, sell or share any personal data. It saves three things locally in your browser: your daily joke setting (off unless you turn it on), the date of the last daily joke window and the last joke shown. These never leave your device and are removed when you uninstall the extension.
+Jokes By JC does not collect, sell or share any personal data. It saves four things locally in your browser: your daily joke setting (off unless you turn it on), the date of the last daily joke window, the last joke shown, and the opening lines of the last 20 jokes shown (kept so jokes do not repeat). These never leave your device and are removed when you uninstall the extension.
 
-To get a joke, the extension sends an anonymous request to www.byjc.dev and, if that is unavailable, to one of these public joke services: official-joke-api.appspot.com, v2.jokeapi.dev or icanhazdadjoke.com. The requests contain no personal information; like any web request, they reveal your IP address to the server that answers. The extension contains no analytics or tracking.
+To get a joke, the extension sends an anonymous request to www.byjc.dev and, if that is unavailable, to these public joke services: official-joke-api.appspot.com, v2.jokeapi.dev and icanhazdadjoke.com (four hosts in total, and no others). The requests contain no personal information; like any web request, they reveal your IP address to the server that answers. The extension contains no analytics or tracking.
 
 Questions: contact the developer through www.byjc.dev.
 ```
 
 ## Dashboard procedure
 
+The extension is already published, so every release updates the existing item. Never use
+**New item**.
+
 1. Sign in at https://chrome.google.com/webstore/devconsole with **JC's** Google account.
    Credentials are JC's: use the browser vault if an entry exists, otherwise ask JC to sign in.
    Never guess or type a password, and never accept one pasted into chat.
-2. If the account is not registered as a Chrome Web Store developer yet, the dashboard asks for
-   the one-time US$5 registration fee and the developer agreement. **Stop and get JC's explicit
-   OK** before paying anything; JC should complete the payment himself.
-3. Complete the account page if prompted (publisher name, contact email; the email must be
-   verified before publishing).
-4. Click **New item** and upload `jokesByJc-v4.4.zip` (downloaded from the release and checked
-   against its `.sha256`).
-5. **Store listing** tab: paste the detailed description, choose category and language, upload
-   the 128 icon, the four screenshots in order (01 to 04), the small promo tile and, optionally,
-   the marquee. Optional fields: homepage URL `https://www.byjc.dev`, support URL (ask JC).
-6. **Privacy practices** tab: single purpose, the four permission justifications, remote code
-   "No", data usage answers and certifications above, privacy policy URL (empty or the published
-   page).
-7. **Distribution** tab: visibility Public (or Unlisted for a soft launch, ask JC), all regions
-   unless JC says otherwise, free.
-8. Save the draft, check that every tab shows no warnings, then **Submit for review** only once JC
-   has approved the listing. Review usually takes from a few days to a few weeks; the dashboard
-   and the account email show the outcome.
-9. Afterwards record the item ID and store URL in this file and in the repo README.
-
-## Open questions for JC
-
-1. Does a Chrome Web Store developer account already exist on your Google account? If not, OK
-   to pay the one-time $5 registration (you do the payment)?
-2. Publisher display name and the contact email for the listing.
-3. Public or Unlisted at launch? Any regions to leave out?
-4. Privacy policy page on byjc.dev: skip it (not required) or publish the text above?
-5. Support URL / email for the listing (byjc.dev contact page, or an email address)?
-6. Keep the manifest summary as is for v4.4, or ship the more descriptive one in a later version?
+2. Open the existing item (see "Store item ID" at the top), go to the **Package** tab and choose
+   **Upload new package**. Upload `jokesByJc-v4.5.zip` as downloaded from the release and checked
+   against its `.sha256`.
+3. **Store listing** tab: only if the listing text, screenshots or promo images changed, paste the
+   detailed description and upload the changed assets (the 128 icon, screenshots 01 to 04 in
+   order, the small promo tile and, optionally, the marquee). Optional: homepage URL
+   `https://www.byjc.dev`.
+4. **Privacy practices** tab: only if permissions or data handling changed, update the single
+   purpose, the permission justifications, remote code "No", data usage answers and
+   certifications above.
+5. Save the draft, check that every tab shows no warnings, then **Submit for review** only once JC
+   has approved. Review usually takes from a few days to a few weeks; the dashboard and the
+   account email show the outcome.
 
 Decisions recorded:
 - The once-a-day joke window is now opt-in and off by default (done in v4.4). Windows that open

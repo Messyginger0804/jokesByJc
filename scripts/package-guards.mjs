@@ -34,3 +34,13 @@ export function htmlReferences(html) {
   for (const [, , ref] of html.matchAll(/(?:src|href)=(["'])([^"']+)\1/g)) if (!/^https?:/.test(ref)) refs.add(ref);
   return refs;
 }
+
+// Version of the newest changelog entry: the first "## 4.5" (or "## v4.5 - date") heading.
+export function changelogVersion(markdown) {
+  return markdown.match(/^##\s+v?(\d+(?:\.\d+){0,3})\b/m)?.[1];
+}
+
+// Version named in the title of store/SUBMISSION.md ("... Jokes By JC v4.5").
+export function submissionVersion(markdown) {
+  return markdown.match(/^#\s.*\bv(\d+(?:\.\d+){0,3})\s*$/m)?.[1];
+}

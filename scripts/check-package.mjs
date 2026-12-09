@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync, rmSync, mkdirSync, existsSync } from "node:fs";
 import { join, posix } from "node:path";
 import coverageConfig from "../vitest.config.js";
-import { htmlReferences, importedModules, referencedAssets, uncoveredShippedFiles } from "./package-guards.mjs";
+import { changelogVersion, htmlReferences, importedModules, referencedAssets, submissionVersion, uncoveredShippedFiles } from "./package-guards.mjs";
 
 const ZIP = "jokesByJc-extension.zip";
 const UNPACKED = "dist/unpacked";
@@ -48,6 +48,11 @@ if (!(minChrome >= MIN_CHROME_REQUIRED)) {
 const readme = readFileSync("README.md", "utf8");
 const readmeVersion = readme.match(/## Version\s+(\S+)/)?.[1];
 if (readmeVersion !== sourceManifest.version) fail(`README version ${readmeVersion} does not match manifest ${sourceManifest.version}`);
+// The newest CHANGELOG.md entry and the store/SUBMISSION.md title must name the manifest version too.
+const newestChangelog = changelogVersion(readFileSync("CHANGELOG.md", "utf8"));
+if (newestChangelog !== sourceManifest.version) fail(`CHANGELOG.md newest entry ${newestChangelog} does not match manifest ${sourceManifest.version}`);
+const submission = submissionVersion(readFileSync("store/SUBMISSION.md", "utf8"));
+if (submission !== sourceManifest.version) fail(`store/SUBMISSION.md title version ${submission} does not match manifest ${sourceManifest.version}`);
 
 // 3. Every file the extension references is in the package.
 const referenced = new Set([
