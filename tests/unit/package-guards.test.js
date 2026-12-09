@@ -47,6 +47,18 @@ describe("importedModules", () => {
   });
 });
 
+describe("importedModules: look-alikes", () => {
+  it("ignores calls and identifiers that merely end in from or import", () => {
+    const js = ['const a = Array.from("./orphan.js");', "reimport('./b.js');", 'xfrom "./c.js";', "myimport './d.js';", "const e = obj.import('./e.js');"].join("\n");
+    expect([...importedModules("popup.js", js)]).toEqual([]);
+  });
+
+  it("still finds real imports next to look-alikes", () => {
+    const js = 'Array.from("./orphan.js");\nimport { x } from "./real.js";\nimport("./dyn.js");\nimport"./tight.js";';
+    expect([...importedModules("popup.js", js)].sort()).toEqual(["dyn.js", "real.js", "tight.js"]);
+  });
+});
+
 describe("htmlReferences", () => {
   it("finds src and href values in double or single quotes and skips http urls", () => {
     const html = '<script src="a.js"></script><link href=\'b.css\'><img src="https://e.com/c.png"><a href="http://e.com">';

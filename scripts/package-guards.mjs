@@ -24,7 +24,7 @@ export function referencedAssets(file, source) {
 // Relative modules a shipped JS file imports (static, dynamic or re-exported), resolved against the file.
 export function importedModules(file, source) {
   const refs = new Set();
-  for (const [, , ref] of source.matchAll(/(?:from|import)\s*\(?\s*(["'])(\.\/[^"']+)\1/g)) refs.add(posix.join(posix.dirname(file), ref));
+  for (const [, , ref] of source.matchAll(/(?<![\w$.])(?:from\s*|import\s*\(?\s*)(["'])(\.\/[^"']+)\1/g)) refs.add(posix.join(posix.dirname(file), ref));
   return refs;
 }
 
