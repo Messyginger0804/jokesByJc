@@ -28,10 +28,6 @@ export const bodies = {
 // left behind is closed and removed before the next test starts.
 const open = new Map();
 
-export function openResourceCount() {
-  return open.size;
-}
-
 export async function cleanupAll() {
   for (const [browser, dir] of [...open]) {
     open.delete(browser);

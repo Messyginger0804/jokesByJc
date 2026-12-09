@@ -147,12 +147,10 @@ function announce(text) {
 function setJokeText(text, announced = text, thinking = false) {
   cancelTyping();
   const element = document.getElementById("joke");
-  const container = document.getElementById("joke-container");
   if (element) {
     element.textContent = text;
     element.classList.toggle("is-thinking", thinking);
   }
-  if (container) container.setAttribute("aria-busy", "false");
   announce(announced);
 }
 
@@ -173,7 +171,6 @@ const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
 export function typeWriterEffect(text, callback, prefix = "", thinking = false) {
   cancelTyping();
   const element = document.getElementById("joke");
-  const container = document.getElementById("joke-container");
   if (!element) return;
 
   if (reducedMotionQuery.matches) {
@@ -182,7 +179,6 @@ export function typeWriterEffect(text, callback, prefix = "", thinking = false) 
     return;
   }
 
-  if (container) container.setAttribute("aria-busy", "true");
   element.textContent = prefix;
   element.classList.toggle("is-thinking", thinking);
   document.getElementById("joke-live").textContent = "";
@@ -201,7 +197,6 @@ export function typeWriterEffect(text, callback, prefix = "", thinking = false) 
     } else {
       typingTimer = null;
       finishTyping = null;
-      if (container) container.setAttribute("aria-busy", "false");
       announce(text);
       if (callback) callback();
     }

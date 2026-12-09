@@ -2,8 +2,8 @@
 // every animation detail (springs, avatar poses, tilt, confetti) lives here.
 //
 // Layers (outer to inner), so each transform is owned by exactly one thing:
-//   .stage          pointer tilt / idle sway (CSS variables, set per frame)
-//   .avatar-stage   parallax offset (CSS `translate` property)
+//   .stage          holds the tilt / parallax CSS variables, set per frame; it has no transform itself
+//   .avatar-stage   pointer tilt / idle sway (CSS `transform`) and parallax offset (CSS `translate`)
 //   .avatar-breathe idle breathing loop
 //   .avatar-body    state animations (bounce, squash, wobble) + ring
 //   .avatar-flip    static scaleX(-1) mirror, never animated

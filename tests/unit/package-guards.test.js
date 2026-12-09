@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { htmlReferences, importedModules, referencedAssets, uncoveredShippedFiles } from "../../scripts/package-guards.mjs";
+import { changelogVersion, htmlReferences, importedModules, referencedAssets, submissionVersion, uncoveredShippedFiles } from "../../scripts/package-guards.mjs";
 
 describe("uncoveredShippedFiles", () => {
   const include = ["background.js", "popup.js"];
@@ -63,5 +63,26 @@ describe("htmlReferences", () => {
   it("finds src and href values in double or single quotes and skips http urls", () => {
     const html = '<script src="a.js"></script><link href=\'b.css\'><img src="https://e.com/c.png"><a href="http://e.com">';
     expect([...htmlReferences(html)]).toEqual(["a.js", "b.css"]);
+  });
+});
+
+describe("changelogVersion", () => {
+  it("returns the version of the newest (first) entry heading", () => {
+    expect(changelogVersion("# Changelog\n\nIntro.\n\n## 4.5\n\n- a\n\n## 4.4\n\n- b\n")).toBe("4.5");
+    expect(changelogVersion("## v4.10.1 - 2026-12-01\n## 4.9")).toBe("4.10.1");
+  });
+
+  it("returns undefined when there is no entry heading", () => {
+    expect(changelogVersion("# Changelog\n\nNothing yet.\n")).toBeUndefined();
+  });
+});
+
+describe("submissionVersion", () => {
+  it("reads the version from the title line", () => {
+    expect(submissionVersion("# Chrome Web Store submission: Jokes By JC v4.5\n\nBody v1.0")).toBe("4.5");
+  });
+
+  it("returns undefined when the title has no version", () => {
+    expect(submissionVersion("# Chrome Web Store submission\n")).toBeUndefined();
   });
 });

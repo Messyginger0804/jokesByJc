@@ -53,7 +53,6 @@ const text = () => document.getElementById("joke").textContent;
 const buttons = () => [...document.querySelectorAll(".button-container button")];
 const button = (id) => document.getElementById(id);
 const states = () => motion.playState.mock.calls.map(([name]) => name);
-const busy = () => document.getElementById("joke-container").getAttribute("aria-busy");
 
 // Runs a request through the 2 s thinking delay and the typewriter.
 async function runToEnd() {
@@ -611,7 +610,6 @@ describe("skip typing", () => {
     expect(text()).not.toBe(TWO_PART.setup);
     document.getElementById("joke-container").click();
     expect(text()).toBe(TWO_PART.setup);
-    expect(busy()).toBe("false");
     expect(states().slice(-2)).toEqual(["setup", "cue"]);
     expect(button("joke-button")).not.toBeNull();
     await runToEnd();
@@ -665,17 +663,15 @@ describe("skip typing", () => {
 });
 
 describe("typewriter", () => {
-  it("types one character per tick and marks the bubble busy until done", async () => {
+  it("types one character per tick until done", async () => {
     await load();
     const done = vi.fn();
     popup.typeWriterEffect("abc", done);
     expect(text()).toBe("a");
-    expect(busy()).toBe("true");
     await vi.advanceTimersByTimeAsync(50);
     expect(text()).toBe("ab");
     await vi.advanceTimersByTimeAsync(100);
     expect(text()).toBe("abc");
-    expect(busy()).toBe("false");
     expect(done).toHaveBeenCalledTimes(1);
   });
 
@@ -702,7 +698,6 @@ describe("typewriter", () => {
     const done = vi.fn();
     popup.typeWriterEffect("instant text", done);
     expect(text()).toBe("instant text");
-    expect(busy()).toBe("false");
     expect(done).toHaveBeenCalledTimes(1);
     popup.typeWriterEffect("no callback");
     expect(text()).toBe("no callback");
