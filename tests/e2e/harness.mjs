@@ -7,6 +7,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
+// Per-test cap, applied by e2e files through `test()` below. The CLI --test-timeout is a much
+// larger per-file guard (a file-level test in the parent covers every test in the file).
+export const TEST_TIMEOUT_MS = 60_000;
+
 export const EXT_DIR = resolve(process.env.EXT_DIR || ".");
 
 export const JOKE_HOSTS = ["www.byjc.dev", "official-joke-api.appspot.com", "v2.jokeapi.dev", "icanhazdadjoke.com"];
@@ -19,8 +23,32 @@ export const bodies = {
   "icanhazdadjoke.com": (n) => ({ id: `d${n}`, status: 200, joke: `Why is dad joke ${n} so good? Because it is tested.` })
 };
 
-export async function launch() {
-  const userDataDir = mkdtempSync(join(tmpdir(), "jokes-e2e-"));
+// Every browser and temp profile folder still open. A node:test timeout fails a test but does not
+// stop its body, so the e2e file calls cleanupAll() in afterEach: whatever a hung or failed test
+// left behind is closed and removed before the next test starts.
+const open = new Map();
+
+export function openResourceCount() {
+  return open.size;
+}
+
+export async function cleanupAll() {
+  for (const [browser, dir] of [...open]) {
+    open.delete(browser);
+    await browser.close().catch(() => {});
+    if (dir) rmSync(dir, { recursive: true, force: true });
+  }
+  for (const dir of profiles) rmSync(dir, { recursive: true, force: true });
+  profiles.clear();
+}
+const profiles = new Set();
+
+/**
+ * Launches Chrome with the extension. Pass `userDataDir` (a folder the caller owns, see
+ * withProfile) to reuse a profile across launches; the folder is then left in place on close().
+ */
+export async function launch({ userDataDir: reuseDir } = {}) {
+  const userDataDir = reuseDir ?? mkdtempSync(join(tmpdir(), "jokes-e2e-"));
   const browser = await puppeteer.launch({
     headless: true,
     pipe: true,
@@ -35,6 +63,7 @@ export async function launch() {
       "--no-sandbox"
     ]
   });
+  open.set(browser, reuseDir ? null : userDataDir);
   const worker = await browser.waitForTarget((t) => t.type() === "service_worker" && t.url().endsWith("/background.js"), {
     timeout: 15000
   });
@@ -45,8 +74,9 @@ export async function launch() {
     extensionId,
     popupUrl: `chrome-extension://${extensionId}/popup.html`,
     async close() {
+      open.delete(browser);
       await browser.close();
-      rmSync(userDataDir, { recursive: true, force: true });
+      if (!reuseDir) rmSync(userDataDir, { recursive: true, force: true });
     }
   };
 }
@@ -58,6 +88,21 @@ export async function withExtension(fn) {
     return await fn(ext);
   } finally {
     await ext.close();
+  }
+}
+
+/**
+ * Runs `fn` with an empty profile folder that outlives each launch, so a test can close Chrome
+ * and launch({ userDataDir }) again to simulate a browser restart. The folder is removed after.
+ */
+export async function withProfile(fn) {
+  const userDataDir = mkdtempSync(join(tmpdir(), "jokes-e2e-profile-"));
+  profiles.add(userDataDir);
+  try {
+    return await fn(userDataDir);
+  } finally {
+    profiles.delete(userDataDir);
+    rmSync(userDataDir, { recursive: true, force: true });
   }
 }
 

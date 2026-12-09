@@ -20,3 +20,17 @@ export function referencedAssets(file, source) {
   }
   return refs;
 }
+
+// Relative modules a shipped JS file imports (static, dynamic or re-exported), resolved against the file.
+export function importedModules(file, source) {
+  const refs = new Set();
+  for (const [, , ref] of source.matchAll(/(?<![\w$.])(?:from\s*|import\s*\(?\s*)(["'])(\.\/[^"']+)\1/g)) refs.add(posix.join(posix.dirname(file), ref));
+  return refs;
+}
+
+// Local src/href values in HTML (remote http(s) urls are skipped).
+export function htmlReferences(html) {
+  const refs = new Set();
+  for (const [, , ref] of html.matchAll(/(?:src|href)=(["'])([^"']+)\1/g)) if (!/^https?:/.test(ref)) refs.add(ref);
+  return refs;
+}

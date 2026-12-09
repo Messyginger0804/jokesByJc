@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createChrome } from "./chrome-mock.js";
+import { todayString } from "../../storage-keys.js";
 
 let chrome;
 
@@ -234,6 +235,55 @@ describe("showPopupIfOwed", () => {
     await expect(bg.showPopupIfOwed()).rejects.toThrow();
     expect("lastPopupDate" in chrome.storage.local.data).toBe(false);
     expect(chrome.storage.local.remove).toHaveBeenCalledWith("lastPopupDate");
+  });
+});
+
+describe("showPopupIfOwed: day rollover", () => {
+  // Only Date is faked: flush() and the mock's promises keep using real timers.
+  const at = (...parts) => vi.setSystemTime(new Date(...parts));
+
+  it("shows once per calendar day: owed after rollover, not again the same day", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    at(2024, 4, 6, 9);
+    const bg = await load({ store: ON });
+    await bg.showPopupIfOwed();
+    expect(chrome.storage.local.data.lastPopupDate).toBe("Mon May 06 2024");
+    expect(chrome.windows.create).toHaveBeenCalledTimes(1);
+
+    at(2024, 4, 6, 22);
+    await bg.showPopupIfOwed();
+    expect(chrome.windows.create).toHaveBeenCalledTimes(1);
+
+    at(2024, 4, 7, 8);
+    await bg.showPopupIfOwed();
+    expect(chrome.windows.create).toHaveBeenCalledTimes(2);
+    expect(chrome.storage.local.data.lastPopupDate).toBe("Tue May 07 2024");
+  });
+
+  it("rolls over at local midnight, using the same day string as todayString()", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    at(2024, 4, 6, 23, 59, 59, 999);
+    const bg = await load({ store: ON });
+    await bg.showPopupIfOwed();
+    expect(chrome.storage.local.data.lastPopupDate).toBe(todayString());
+    expect(chrome.storage.local.data.lastPopupDate).toBe("Mon May 06 2024");
+
+    await bg.showPopupIfOwed();
+    expect(chrome.windows.create).toHaveBeenCalledTimes(1);
+
+    at(2024, 4, 7, 0, 0, 0, 0);
+    await bg.showPopupIfOwed();
+    expect(chrome.windows.create).toHaveBeenCalledTimes(2);
+    expect(chrome.storage.local.data.lastPopupDate).toBe(todayString());
+    expect(chrome.storage.local.data.lastPopupDate).toBe("Tue May 07 2024");
+  });
+
+  it("treats a day recorded by an older version in the same format as today's", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    at(2024, 4, 6, 15);
+    const bg = await load({ store: { ...ON, lastPopupDate: new Date(2024, 4, 6, 1).toDateString() } });
+    await bg.showPopupIfOwed();
+    expect(chrome.windows.create).not.toHaveBeenCalled();
   });
 });
 
