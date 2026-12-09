@@ -19,7 +19,7 @@ Current version 4.5. The release history lives in `CHANGELOG.md` (repo doc, not 
 
 ## Automatic store upload
 `release.yml` has a `store` job (`needs: [verify-tag, release]`) that runs only when the repository variable `CWS_AUTO_PUBLISH` is `true`; unset, the release ends at the GitHub release as before. A failed store job leaves the GitHub release intact.
-- The job runs in the `chrome-web-store` environment with `contents: read` and `id-token: write`, under `concurrency: cws-publish` (never cancelled, one at a time), 15 minute timeout. It downloads `jokesByJc-<tag>.zip`, compares its sha256 to the `release` job's output (not to the `.sha256` asset), asserts the zip's `manifest.json` version equals the tag, gets a 15 minute access token with `google-github-actions/auth` (pinned by SHA; keyless, no stored key), then runs `scripts/publish-cws.mjs publish <zip> <version>`.
+- The job runs in the `chrome-web-store` environment with `contents: read` and `id-token: write`, under `concurrency: cws-publish` with `cancel-in-progress: false` (GitHub keeps one running and one pending job per group, and a newer pending run replaces an older pending one; only a running upload is protected), 15 minute timeout. It downloads `jokesByJc-<tag>.zip`, compares its sha256 to the `release` job's output (not to the `.sha256` asset), asserts the zip's `manifest.json` version equals the tag, gets a 15 minute access token with `google-github-actions/auth` (pinned by SHA; keyless, no stored key), then runs `scripts/publish-cws.mjs publish <zip> <version>`.
 - `scripts/publish-cws.mjs` is a thin CLI over `scripts/cws-publish-lib.mjs` (Chrome Web Store API v2: `:upload`, `:fetchStatus`, `:publish` with `DEFAULT_PUBLISH`). Preflight, from `fetchStatus`:
   - the expected version (from the zip) is already PENDING_REVIEW, PUBLISHED or PUBLISHED_TO_TESTERS: exit 0, nothing to do (so re-runs are safe);
   - STAGED at that version: a `::warning::` and exit 0 (approved; publish it in the dashboard);
@@ -35,7 +35,7 @@ Current version 4.5. The release history lives in `CHANGELOG.md` (repo doc, not 
 - Provider attribute condition: `assertion.repository_id == '890109712' && assertion.repository_owner_id == '113396637' && assertion.environment == 'chrome-web-store' && ((assertion.workflow_ref.startsWith('Messyginger0804/jokesByJc/.github/workflows/release.yml@refs/tags/v')) || assertion.workflow_ref == 'Messyginger0804/jokesByJc/.github/workflows/cws-check.yml@refs/heads/main')`.
 - Grant `roles/iam.workloadIdentityUser` on the service account to the principalSet for `attribute.repository_id/890109712`. The service account needs no project roles.
 - Enable these APIs in the Google project: `chromewebstore.googleapis.com`, `iamcredentials.googleapis.com`, `sts.googleapis.com`.
-- GitHub environment `chrome-web-store`: deployment branches and tags limited to branch `main` and tags `v*`. No required reviewer (the tag push is the decision). Optionally add a tag ruleset so only the owner can create `v*` tags.
+- GitHub environment `chrome-web-store`: deployment branches and tags limited to branch `main` and tags `v*`. No required reviewer (the tag push is the decision). **Required:** a tag ruleset on `v*` so that only the owner or admins can create, update or delete those tags. A workflow file is taken from the tagged commit, so anyone who can push a `v*` tag on a branch commit could ship a `release.yml` without the `verify-tag` job, and the Google condition cannot check that the commit is on main (it only sees the workflow ref).
 - Repository variables (Settings > Variables; none are committed): `CWS_AUTO_PUBLISH` (`true` to enable), `CWS_PUBLISHER_ID`, `CWS_ITEM_ID`, `CWS_WIF_PROVIDER` (full provider resource name), `CWS_SERVICE_ACCOUNT` (service account email).
 
 ### Failure modes and recovery
@@ -43,6 +43,7 @@ Current version 4.5. The release history lives in `CHANGELOG.md` (repo doc, not 
 - Rejected: fix the cause, bump the version, merge, tag again (a rejected version cannot be re-uploaded under the same number).
 - Staged: the job warns and exits 0; open the dashboard and publish the staged version.
 - Job failed after the upload but before the publish: re-run the failed job. The preflight sees no submission at that version, uploads again (replacing the draft) and publishes. If it keeps failing, submit the draft from the dashboard.
+- A queued store run replaced by a newer pending one shows as cancelled: re-run that tag's release workflow (the preflight makes it safe).
 - Any other store job failure: the GitHub release is intact; use the manual upload (README "Releasing").
 - Auth or ID problems show up as an HTTP 401/403 or an auth step error; run the CWS check workflow to isolate them.
 - The real store API and the token exchange can only be exercised with the owner's credentials; the unit tests cover the logic offline.

@@ -15,10 +15,16 @@ const POLL_INTERVAL_MS = 5000;
 const POLL_LIMIT = 60; // 60 polls x 5 s = 5 minutes
 const DONE_STATES = ["PENDING_REVIEW", "PUBLISHED", "PUBLISHED_TO_TESTERS"];
 
+function parseVersion(version) {
+  const parts = String(version).split(".");
+  if (!parts.every((part) => /^\d+$/.test(part))) throw new Error(`Version "${version}" is not dotted numbers`);
+  return parts.map(Number);
+}
+
 /** Compares dotted numeric versions, padding with zeros: 4.5 equals 4.5.0. Returns -1, 0 or 1. */
 export function compareVersions(a, b) {
-  const left = a.split(".").map(Number);
-  const right = b.split(".").map(Number);
+  const left = parseVersion(a);
+  const right = parseVersion(b);
   for (let i = 0; i < Math.max(left.length, right.length); i++) {
     const x = left[i] ?? 0;
     const y = right[i] ?? 0;
@@ -36,7 +42,8 @@ function createContext({ env, fetch, sleep, log }) {
     token,
     sleep,
     // Last line of defence: whatever is logged, the token is masked.
-    log: (message) => log(String(message).split(token).join("***")),
+    // Also one line only, so a server-supplied body cannot forge a workflow command.
+    log: (message) => log(String(message).split(token).join("***").replace(/[\r\n]+/g, " ")),
     statusUrl: `${API}/v2/${item}:fetchStatus`,
     uploadUrl: `${API}/upload/v2/${item}:upload`,
     publishUrl: `${API}/v2/${item}:publish`,
@@ -150,7 +157,14 @@ export async function runPublish({ zipPath, expectedVersion, env, fetch, sleep, 
     });
     if (!send.ok) throw await httpError("publish", send);
     const result = await send.json();
-    ctx.log(`Submitted ${expectedVersion}: ${result.state}${result.warningInfo ? ` (${JSON.stringify(result.warningInfo)})` : ""}`);
+    const note = result.warningInfo ? ` (${JSON.stringify(result.warningInfo)})` : "";
+    if (DONE_STATES.includes(result.state)) {
+      ctx.log(`Submitted ${expectedVersion}: ${result.state}${note}`);
+    } else if (result.state === "STAGED") {
+      ctx.log(`::warning::Version ${expectedVersion} is staged${note}; publish it in the Chrome Web Store dashboard.`);
+    } else {
+      throw new Error(`publish returned state ${result.state ?? "(none)"}; the submission is not confirmed.`);
+    }
     return 0;
   } catch (error) {
     (ctx?.log ?? log)(`::error::${error.message}`);

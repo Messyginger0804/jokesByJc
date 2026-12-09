@@ -44,6 +44,10 @@ describe("compareVersions", () => {
     expect(compareVersions("4.5", "4.5.1")).toBe(-1);
     expect(compareVersions("3.9", "4.0")).toBe(-1);
   });
+  it.each(["4.x", "", "4..5", "4.5-beta"])("throws on the non-numeric version %j", (bad) => {
+    expect(() => compareVersions(bad, "4.5")).toThrow("not dotted numbers");
+    expect(() => compareVersions("4.5", bad)).toThrow("not dotted numbers");
+  });
 });
 
 describe("runCheck", () => {
@@ -107,6 +111,38 @@ describe("runPublish", () => {
     expect(ctx.text()).toContain("PENDING_REVIEW");
   });
 
+  it.each(["PUBLISHED", "PUBLISHED_TO_TESTERS"])("accepts a publish response in state %s", async (state) => {
+    const ctx = setup({ fetchStatus: [status()], upload: [reply({ uploadState: "SUCCEEDED" })], publish: [reply({ state })] });
+    expect(await publish(ctx)).toBe(0);
+  });
+
+  it("warns and succeeds when the publish response is STAGED", async () => {
+    const ctx = setup({ fetchStatus: [status()], upload: [reply({ uploadState: "SUCCEEDED" })], publish: [reply({ state: "STAGED" })] });
+    expect(await publish(ctx)).toBe(0);
+    expect(ctx.text()).toContain("::warning::");
+    expect(ctx.text()).toContain("dashboard");
+  });
+
+  it.each([{ state: "REJECTED" }, {}])("fails on a 2xx publish response that is not a submission (%j)", async (body) => {
+    const ctx = setup({ fetchStatus: [status()], upload: [reply({ uploadState: "SUCCEEDED" })], publish: [reply(body)] });
+    expect(await publish(ctx)).toBe(1);
+    expect(ctx.text()).toContain("::error::");
+    expect(ctx.text()).toContain("publish");
+  });
+
+  it("calls the documented endpoints with the right headers", async () => {
+    const ctx = setup({ fetchStatus: [status()], upload: [reply({ uploadState: "SUCCEEDED" })], publish: [reply({ state: "PENDING_REVIEW" })] });
+    expect(await publish(ctx)).toBe(0);
+    const base = "https://chromewebstore.googleapis.com";
+    const by = (key) => ctx.calls.find((call) => call.key === key);
+    expect(by("fetchStatus").url).toBe(`${base}/v2/publishers/pub1/items/item1:fetchStatus`);
+    expect(by("upload").url).toBe(`${base}/upload/v2/publishers/pub1/items/item1:upload`);
+    expect(by("publish").url).toBe(`${base}/v2/publishers/pub1/items/item1:publish`);
+    for (const key of ["fetchStatus", "upload", "publish"]) expect(by(key).init.headers.Authorization).toBe(`Bearer ${SENTINEL}`);
+    expect(by("upload").init.headers["Content-Type"]).toBe("application/zip");
+    expect(by("publish").init.headers["Content-Type"]).toBe("application/json");
+  });
+
   it("prints publish warnings", async () => {
     const ctx = setup({
       fetchStatus: [status()],
@@ -163,6 +199,20 @@ describe("runPublish", () => {
     expect(await publish(ctx)).toBe(1);
     expect(ctx.text()).toContain("4.6");
     expect(ctx.count("publish")).toBe(0);
+  });
+
+  it("fails closed on a crxVersion that is not dotted numbers", async () => {
+    const ctx = setup({ fetchStatus: [status()], upload: [reply({ uploadState: "SUCCEEDED", crxVersion: "4.x" })], publish: [reply({})] });
+    expect(await publish(ctx)).toBe(1);
+    expect(ctx.text()).toContain("4.x");
+    expect(ctx.count("publish")).toBe(0);
+  });
+
+  it("cannot be tricked into workflow commands by a multi-line error body", async () => {
+    const ctx = setup({ fetchStatus: [status()], upload: [reply("oops\r\n::error::forged\n::set-output name=x::y", 400)], publish: [reply({})] });
+    expect(await publish(ctx)).toBe(1);
+    expect(ctx.lines.filter((line) => /[\r\n]/.test(line))).toEqual([]);
+    expect(ctx.lines.filter((line) => line.startsWith("::"))).toHaveLength(1);
   });
 
   it("accepts an uploaded crxVersion that equals the expected one after padding", async () => {
