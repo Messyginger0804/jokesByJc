@@ -54,6 +54,10 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+    outputs:
+      # The checksum of the zip built in this run. The store job compares the downloaded
+      # release asset to this, not to the .sha256 asset (an asset anyone with write access can swap).
+      sha256: ${{ steps.pack.outputs.sha256 }}
     env:
       TAG: ${{ github.ref_name }}
       GH_TOKEN: ${{ github.token }}
@@ -64,11 +68,13 @@ jobs:
       - name: Build the package
         run: ./build.sh
       - name: Name the zip and compute its checksum
+        id: pack
         run: |
           ZIP="jokesByJc-${TAG}.zip"
           mv jokesByJc-extension.zip "$ZIP"
           sha256sum "$ZIP" > "$ZIP.sha256"
           cat "$ZIP.sha256"
+          echo "sha256=$(cut -d' ' -f1 "$ZIP.sha256")" >> "$GITHUB_OUTPUT"
       - name: Create or update the GitHub release
         run: |
           ZIP="jokesByJc-${TAG}.zip"
@@ -87,3 +93,64 @@ jobs:
               --generate-notes \
               --notes-file notes-header.md
           fi
+
+  # Opt-in: runs only when the repository variable CWS_AUTO_PUBLISH is "true".
+  # With it unset this job is skipped and the release ends at the GitHub release above.
+  # A failure here leaves the GitHub release intact; upload the zip by hand (README "Releasing").
+  store:
+    name: Publish to the Chrome Web Store
+    needs: [verify-tag, release]
+    if: vars.CWS_AUTO_PUBLISH == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: chrome-web-store
+    permissions:
+      contents: read
+      id-token: write
+    # Never two store uploads at once, and never cancel one halfway through.
+    concurrency:
+      group: cws-publish
+      cancel-in-progress: false
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Download the released zip and check it is the one this run built
+        id: zip
+        env:
+          EXPECTED_SHA256: ${{ needs.release.outputs.sha256 }}
+        run: |
+          ZIP="jokesByJc-${TAG}.zip"
+          mkdir cws-download
+          gh release download "$TAG" --pattern "$ZIP" --dir cws-download
+          printf '%s  %s\n' "$EXPECTED_SHA256" "cws-download/$ZIP" | sha256sum -c -
+          VERSION=$(unzip -p "cws-download/$ZIP" manifest.json | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).version')
+          if [ "v$VERSION" != "$TAG" ]; then
+            echo "::error::Zip manifest version $VERSION does not match tag $TAG"; exit 1
+          fi
+          echo "path=cws-download/$ZIP" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Get a short-lived Google access token (keyless)
+        id: auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.CWS_WIF_PROVIDER }}
+          service_account: ${{ vars.CWS_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+          access_token_lifetime: 900s
+          create_credentials_file: false
+      - name: Upload and submit for review
+        env:
+          CWS_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
+          CWS_ITEM_ID: ${{ vars.CWS_ITEM_ID }}
+          ZIP_PATH: ${{ steps.zip.outputs.path }}
+          ZIP_VERSION: ${{ steps.zip.outputs.version }}
+        run: node scripts/publish-cws.mjs publish "$ZIP_PATH" "$ZIP_VERSION"
