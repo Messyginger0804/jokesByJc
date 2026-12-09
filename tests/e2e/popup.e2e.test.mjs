@@ -1,10 +1,11 @@
 // End-to-end: the real extension (unpacked) in headless Chrome, joke APIs mocked.
 // Run with: npm run e2e. Every test launches its own profile and seeds any storage it needs,
 // so tests can run alone (--test-name-pattern) or in any order.
-import { describe, it as nodeIt } from "node:test";
+import { afterEach, describe, it as nodeIt } from "node:test";
 import assert from "node:assert/strict";
 import {
   TEST_TIMEOUT_MS,
+  cleanupAll,
   launch,
   withProfile,
   withExtension,
@@ -20,6 +21,8 @@ import {
 } from "./harness.mjs";
 
 // Every test gets its own timeout, so one hung test fails alone and the rest of the file still runs.
+afterEach(cleanupAll);
+
 const it = (name, fn) => nodeIt(name, { timeout: TEST_TIMEOUT_MS }, fn);
 
 const FALLBACK_TEXT = /Official|JokeAPI|dad joke/;
@@ -49,7 +52,13 @@ function waitForAlarm(worker, name, { present = true, timeout = 10000 } = {}) {
       new Promise((resolve, reject) => {
         const deadline = Date.now() + ms;
         const poll = async () => {
-          const found = await chrome.alarms.get(alarmName);
+          let found;
+          try {
+            found = await chrome.alarms.get(alarmName);
+          } catch (error) {
+            reject(new Error(`chrome.alarms.get(${alarmName}) failed: ${error.message}`));
+            return;
+          }
           if (!!found === wantPresent) resolve(found);
           else if (Date.now() > deadline) reject(new Error(`alarm ${alarmName} did not ${wantPresent ? "appear" : "go away"} within ${ms} ms`));
           else setTimeout(poll, 50);
@@ -75,7 +84,9 @@ async function watchOwedCheck(worker) {
       const get = chrome.storage.local.get.bind(chrome.storage.local);
       chrome.storage.local.get = async (...args) => {
         const result = await get(...args);
-        if (args[0] === "lastPopupDate") setTimeout(resolve, 0);
+        // The key may be a string, an array or an object of defaults.
+        const keys = typeof args[0] === "string" ? [args[0]] : Array.isArray(args[0]) ? args[0] : Object.keys(args[0] ?? {});
+        if (keys.includes("lastPopupDate")) setTimeout(resolve, 0);
         return result;
       };
     });
@@ -85,7 +96,15 @@ async function watchOwedCheck(worker) {
     chrome.windows.create = (...args) => (state.windows++, create(...args));
   });
   return async () => {
-    await worker.evaluate(() => globalThis.owedCheck.done);
+    // Bounded, so a worker that never reads lastPopupDate fails here with a clear message.
+    await worker.evaluate(
+      (ms) =>
+        Promise.race([
+          globalThis.owedCheck.done,
+          new Promise((_, reject) => setTimeout(() => reject(new Error(`the worker did not read lastPopupDate within ${ms} ms`)), ms))
+        ]),
+      10000
+    );
     return worker.evaluate(() => ({ idleQueries: globalThis.owedCheck.idleQueries, windows: globalThis.owedCheck.windows }));
   };
 }
